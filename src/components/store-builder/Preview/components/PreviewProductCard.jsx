@@ -599,9 +599,6 @@ const PreviewProductCard = ({
       {couponModal}
 
       <div className="p-3 flex-1 flex flex-col">
-        {isProductOutOfStock && (
-          <span className="inline-block mb-1 text-xs font-bold px-2 py-0.5 rounded-full w-fit" style={{ background: '#fee2e2', color: '#dc2626' }}>Out of Stock</span>
-        )}
         <h4 className="font-semibold text-sm line-clamp-2" style={{ color: fontColor, fontFamily: headingFont }}>{product.name}</h4>
         <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
           <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(2)}</span>
