@@ -94,7 +94,7 @@ const VariantPicker = ({
 };
 
 // Big picture with arrows and dots (when there are several pictures)
-const ImageStage = ({ images, active, setActive, onOpen, canZoom, className, badge, bg, border, primary, name }) => {
+const ImageStage = ({ images, active, setActive, onOpen, canZoom, className, badge, bg, border, primary, name, fit = 'cover' }) => {
   const go = (e, d) => { e.stopPropagation(); setActive((active + d + images.length) % images.length); };
   return (
     <div
@@ -106,7 +106,7 @@ const ImageStage = ({ images, active, setActive, onOpen, canZoom, className, bad
       style={{ borderColor: border, backgroundColor: bg }}
     >
       {images[active]
-        ? <img src={images[active]} alt={name} loading="lazy" className="absolute inset-0 w-full h-full object-contain" />
+        ? <img src={images[active]} alt={name} loading="lazy" className={`absolute inset-0 w-full h-full ${fit === 'contain' ? 'object-contain' : 'object-cover object-top'}`} />
         : <span className="material-symbols-outlined text-4xl text-[#bbcbb9] absolute inset-0 flex items-center justify-center">image</span>}
       {badge}
       {images.length > 1 && (
@@ -130,38 +130,93 @@ const ImageStage = ({ images, active, setActive, onOpen, canZoom, className, bad
   );
 };
 
-const GalleryLightbox = ({ images, index, setIndex, name, onClose, bg, fontHead, headingFont, primary }) => {
-  const go = (d) => setIndex((index + d + images.length) % images.length);
+// Click a picture or a name: full product details, same content as the Classic quick view
+const ProductDetailModal = ({
+  product, images, imgIdx, setImgIdx, variation, size, onPickVariation, onPickSize, sizeOOS,
+  price, original, discount, couponLine, qty, setQty, onAdd, blocked, justAdded, addToCartLabel,
+  brandColors, brandFonts, onClose,
+}) => {
+  const primary = brandColors.primary || '#25D366';
+  const buttonColor = brandColors.button || primary;
+  const buttonLabel = brandColors.buttonLabel || '#005523';
+  const fontHead = brandColors.fontHeader || brandColors.font || '#191C1E';
+  const fontBody = brandColors.fontBody || '#556067';
+  const border = brandColors.secondary || '#E0E3E6';
+  const headingFont = brandFonts?.heading || 'Inter';
+  const bodyFont = brandFonts?.body || 'Inter';
+  const bg = brandColors.background || '#FFFFFF';
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, []);
+
   return (
-    <div className="fixed inset-0 bg-black/70 z-[200] flex items-center justify-center p-4" onClick={onClose}>
-      <div className="relative max-w-lg w-full rounded-xl overflow-hidden" style={{ backgroundColor: bg }} onClick={(e) => e.stopPropagation()}>
-        <button type="button" onClick={onClose} className="absolute top-2 right-2 z-10 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5 border-0">
+    <div className="fixed inset-0 bg-black/70 z-[200] flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="relative w-full sm:max-w-2xl sm:rounded-xl rounded-t-2xl max-h-[95vh] overflow-y-auto" style={{ backgroundColor: bg }} onClick={(e) => e.stopPropagation()}>
+        <button type="button" aria-label="Close" onClick={onClose} className="absolute top-2 right-2 z-20 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5 border-0">
           <span className="material-symbols-outlined text-lg leading-none">close</span>
         </button>
-        <div className="relative">
-          <img src={images[index]} alt={name} className="w-full max-h-[70vh] object-contain" />
-          {images.length > 1 && (
-            <>
-              <button type="button" aria-label="Previous picture" onClick={() => go(-1)} className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/40 hover:bg-black/60 text-white rounded-full p-1 border-0">
-                <span className="material-symbols-outlined leading-none block">chevron_left</span>
-              </button>
-              <button type="button" aria-label="Next picture" onClick={() => go(1)} className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/40 hover:bg-black/60 text-white rounded-full p-1 border-0">
-                <span className="material-symbols-outlined leading-none block">chevron_right</span>
-              </button>
-            </>
-          )}
-        </div>
-        {images.length > 1 && (
-          <div className="flex gap-1.5 justify-center px-3 pt-2 overflow-x-auto">
-            {images.map((src, i) => (
-              <button key={i} type="button" onClick={() => setIndex(i)} className="w-11 h-11 rounded border-2 overflow-hidden p-0 flex-shrink-0 bg-transparent"
-                style={{ borderColor: i === index ? primary : 'transparent' }}>
-                <img src={src} alt="" className="w-full h-full object-cover" />
-              </button>
-            ))}
+        <div className="flex flex-col sm:flex-row">
+          <div className="sm:w-1/2 flex-shrink-0 flex flex-col">
+            <ImageStage
+              images={images} active={imgIdx} setActive={setImgIdx} onOpen={() => {}} canZoom={false} fit="contain"
+              className="w-full aspect-[3/4] sm:aspect-auto sm:flex-1 sm:min-h-[420px]"
+              bg={bg} border={border} primary={primary} name={product.name}
+              badge={discount > 0 ? (
+                <span className="absolute top-2 left-2 text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: primary, color: '#fff' }}>-{Math.round(discount)}%</span>
+              ) : null}
+            />
+            {images.length > 1 && (
+              <div className="flex gap-1.5 justify-center px-3 py-2 overflow-x-auto">
+                {images.map((src, i) => (
+                  <button key={i} type="button" onClick={() => setImgIdx(i)} className="w-11 h-11 rounded border-2 overflow-hidden p-0 flex-shrink-0 bg-transparent"
+                    style={{ borderColor: i === imgIdx ? primary : 'transparent' }}>
+                    <img src={src} alt="" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-        <div className="p-3 text-sm font-semibold" style={{ color: fontHead, fontFamily: headingFont }}>{name}</div>
+          <div className="flex flex-col justify-between p-4 sm:w-1/2 sm:border-l" style={{ borderColor: `${border}80` }}>
+            <div className="flex flex-col gap-3">
+              <div>
+                <h3 className="font-semibold text-base" style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h3>
+                {product.description && <p className="text-xs mt-1 whitespace-pre-line" style={{ color: fontBody, fontFamily: bodyFont }}>{product.description}</p>}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xl font-bold" style={{ color: primary }}>₹{price.toFixed(2)}</span>
+                {discount > 0 && (
+                  <>
+                    <span className="text-sm line-through opacity-60" style={{ color: fontBody }}>₹{original.toFixed(2)}</span>
+                    <span className="text-xs font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: `${primary}20`, color: primary }}>{Math.round(discount)}% OFF</span>
+                  </>
+                )}
+              </div>
+              <VariantPicker product={product} images={images} variation={variation} size={size}
+                onPickVariation={onPickVariation} onPickSize={onPickSize} sizeOOS={sizeOOS}
+                brandColors={brandColors} bodyFont={bodyFont} />
+              {couponLine && <div className="text-xs font-semibold" style={{ color: primary }}>🏷️ {couponLine}</div>}
+            </div>
+            <div className="flex items-center gap-2 mt-4">
+              {!blocked && (
+                <div className="inline-flex items-center rounded border" style={{ borderColor: border }}>
+                  <button type="button" aria-label="Decrease" onClick={() => setQty((q) => Math.max(1, q - 1))} className="w-8 h-9 flex items-center justify-center text-sm bg-transparent border-0" style={{ color: fontHead }}>−</button>
+                  <span className="w-6 text-center text-sm font-semibold" style={{ color: fontHead }}>{qty}</span>
+                  <button type="button" aria-label="Increase" onClick={() => setQty((q) => q + 1)} className="w-8 h-9 flex items-center justify-center text-sm bg-transparent border-0" style={{ color: fontHead }}>+</button>
+                </div>
+              )}
+              <button type="button" onClick={onAdd} disabled={blocked}
+                className="flex-1 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
+                style={blocked ? { backgroundColor: '#e5e7eb', color: '#9ca3af', cursor: 'not-allowed' } : { backgroundColor: justAdded ? primary : buttonColor, color: buttonLabel }}>
+                {blocked ? 'Out of Stock' : justAdded ? 'Added ✓' : addToCartLabel}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -170,7 +225,7 @@ const GalleryLightbox = ({ images, index, setIndex, name, onClose, bg, fontHead,
 // ───────────────────────────── Quick-Order row ─────────────────────────────
 const QuickOrderRow = ({
   product, categoryName, brandColors, brandFonts, device, onAddToCart, stockMap,
-  addToCartLabel, zoomEnabled, autoOpen, applicableCoupons,
+  addToCartLabel, zoomEnabled, autoOpen, applicableCoupons, autoSlide, onProductOpen, onProductClose,
 }) => {
   const mobile = device === 'mobile';
   const images = imgUrls(product);
@@ -220,10 +275,24 @@ const QuickOrderRow = ({
       rowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       setHighlight(true);
     });
-    const openT = zoomEnabled && images.length ? setTimeout(() => setLightbox(true), 450) : null;
+    const openT = zoomEnabled ? setTimeout(() => setLightbox(true), 450) : null;
     const hlT = setTimeout(() => setHighlight(false), 3500);
     return () => { cancelAnimationFrame(raf); if (openT) clearTimeout(openT); clearTimeout(hlT); };
   }, [autoOpen]);
+
+  // Same as Classic: rotate the pictures on their own when the tenant turned auto-slide on
+  useEffect(() => {
+    if (!autoSlide || images.length <= 1 || lightbox) return undefined;
+    const t = setInterval(() => setImgIdx((i) => (i + 1) % images.length), 2800);
+    return () => clearInterval(t);
+  }, [autoSlide, images.length, lightbox]);
+
+  // Keep the address bar on the product while its details are open (storefront only)
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (lightbox) { wasOpenRef.current = true; if (onProductOpen) onProductOpen(product); }
+    else if (wasOpenRef.current) { wasOpenRef.current = false; if (onProductClose) onProductClose(); }
+  }, [lightbox]);
 
   const pickVariation = (id) => {
     const v = (product.variations || []).find((x) => String(x.id) === String(id));
@@ -296,13 +365,13 @@ const QuickOrderRow = ({
   const thumb = (sizeCls) => (
     <button
       type="button"
-      onClick={() => { if (zoomEnabled && images.length) setLightbox(true); }}
-      className={`${sizeCls} relative rounded border overflow-hidden flex-shrink-0 flex items-center justify-center bg-transparent p-0 ${zoomEnabled && images.length ? 'cursor-zoom-in' : 'cursor-default'}`}
+      onClick={() => { if (zoomEnabled) setLightbox(true); }}
+      className={`${sizeCls} relative rounded border overflow-hidden flex-shrink-0 flex items-center justify-center bg-transparent p-0 ${zoomEnabled ? 'cursor-pointer' : 'cursor-default'}`}
       style={{ borderColor: border, backgroundColor: brandColors.background || '#fff' }}
-      aria-label={zoomEnabled && images.length ? 'View pictures' : undefined}
+      aria-label={zoomEnabled ? 'View details' : undefined}
     >
       {images[imgIdx]
-        ? <img src={images[imgIdx]} alt={product.name} loading="lazy" className="w-full h-full object-contain" />
+        ? <img src={images[imgIdx]} alt={product.name} loading="lazy" className="w-full h-full object-cover object-top" />
         : <span className="material-symbols-outlined text-2xl text-[#bbcbb9]">image</span>}
       {images.length > 1 && (
         <span className="absolute bottom-0.5 right-0.5 text-[9px] leading-none px-1 py-0.5 rounded bg-black/55 text-white">{imgIdx + 1}/{images.length}</span>
@@ -310,9 +379,15 @@ const QuickOrderRow = ({
     </button>
   );
 
-  const lightboxEl = lightbox && images.length > 0 && (
-    <GalleryLightbox images={images} index={imgIdx} setIndex={setImgIdx} name={product.name} onClose={() => setLightbox(false)}
-      bg={brandColors.background || '#fff'} fontHead={fontHead} headingFont={headingFont} primary={primary} />
+  const lightboxEl = lightbox && (
+    <ProductDetailModal
+      product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
+      variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
+      price={price} original={original} discount={discount} couponLine={couponLine}
+      qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); }}
+      blocked={productOOS || selectedOOS} justAdded={justAdded} addToCartLabel={addToCartLabel}
+      brandColors={brandColors} brandFonts={brandFonts} onClose={() => setLightbox(false)}
+    />
   );
 
   const rowStyle = {
@@ -332,7 +407,7 @@ const QuickOrderRow = ({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               {categoryName && <span className="text-[9px] uppercase tracking-wide" style={{ color: fontBody }}>{categoryName}</span>}
-              <h4 className="text-xs font-bold leading-tight" style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+              <h4 className={`text-xs font-bold leading-tight ${zoomEnabled ? 'cursor-pointer' : ''}`} onClick={() => { if (zoomEnabled) setLightbox(true); }} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
             </div>
             {priceBlock}
           </div>
@@ -353,7 +428,7 @@ const QuickOrderRow = ({
       {thumb('w-20 h-20')}
       <div className="min-w-0 flex flex-col gap-1 pr-2">
         {categoryName && <span className="text-[10px] uppercase tracking-wide" style={{ color: fontBody }}>{categoryName}</span>}
-        <h4 className="text-sm font-bold" style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+        <h4 className={`text-sm font-bold ${zoomEnabled ? 'cursor-pointer' : ''}`} onClick={() => { if (zoomEnabled) setLightbox(true); }} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
         {product.description && <p className="text-xs leading-relaxed line-clamp-2" style={{ color: fontBody, fontFamily: bodyFont }}>{product.description}</p>}
         {couponLine && <div className="text-[11px] font-semibold truncate" style={{ color: primary }}>🏷️ {couponLine}</div>}
       </div>
@@ -371,7 +446,7 @@ const QuickOrderRow = ({
 // One dense list: rows only, nothing else on the page changes
 export const QuickOrderList = ({
   products, categoryNameOf, brandColors, brandFonts, device, onAddToCart, stockMap,
-  addToCartLabel, zoomEnabled, initialProductId, getCoupons,
+  addToCartLabel, zoomEnabled, initialProductId, getCoupons, autoSlide, onProductOpen, onProductClose,
 }) => (
   <div className={`flex flex-col ${device === 'mobile' ? 'gap-2' : 'gap-2.5'}`}>
     {products.map((product) => (
@@ -388,6 +463,9 @@ export const QuickOrderList = ({
         zoomEnabled={zoomEnabled}
         autoOpen={initialProductId !== null && initialProductId !== undefined && String(product.id) === String(initialProductId)}
         applicableCoupons={getCoupons ? getCoupons(product) : []}
+        autoSlide={autoSlide}
+        onProductOpen={onProductOpen}
+        onProductClose={onProductClose}
       />
     ))}
   </div>
@@ -500,7 +578,7 @@ export const SplitCategoryRail = ({
 // A last, incomplete group falls back to compact tiles so no holes are left.
 const BentoTile = ({
   product, kind, brandColors, brandFonts, onAddToCart, stockMap, addToCartLabel,
-  zoomEnabled, autoOpen, applicableCoupons, dense,
+  zoomEnabled, autoOpen, applicableCoupons, dense, autoSlide, onProductOpen, onProductClose,
 }) => {
   const images = imgUrls(product);
   const stockOf = (id) => (id && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
@@ -547,10 +625,24 @@ const BentoTile = ({
       ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       setHighlight(true);
     });
-    const openT = zoomEnabled && images.length ? setTimeout(() => setLightbox(true), 450) : null;
+    const openT = zoomEnabled ? setTimeout(() => setLightbox(true), 450) : null;
     const hlT = setTimeout(() => setHighlight(false), 3500);
     return () => { cancelAnimationFrame(raf); if (openT) clearTimeout(openT); clearTimeout(hlT); };
   }, [autoOpen]);
+
+  // Same as Classic: rotate the pictures on their own when the tenant turned auto-slide on
+  useEffect(() => {
+    if (!autoSlide || images.length <= 1 || lightbox) return undefined;
+    const t = setInterval(() => setImgIdx((i) => (i + 1) % images.length), 2800);
+    return () => clearInterval(t);
+  }, [autoSlide, images.length, lightbox]);
+
+  // Keep the address bar on the product while its details are open (storefront only)
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (lightbox) { wasOpenRef.current = true; if (onProductOpen) onProductOpen(product); }
+    else if (wasOpenRef.current) { wasOpenRef.current = false; if (onProductClose) onProductClose(); }
+  }, [lightbox]);
 
   const pickVariation = (id) => {
     const v = (product.variations || []).find((x) => String(x.id) === String(id));
@@ -620,7 +712,7 @@ const BentoTile = ({
     </button>
   );
 
-  const canZoom = zoomEnabled && images.length > 0;
+  const canZoom = zoomEnabled;
   const openGallery = () => { if (canZoom) setLightbox(true); };
   const picture = (cls) => (
     <ImageStage
@@ -631,7 +723,7 @@ const BentoTile = ({
   );
 
   const title = (cls) => (
-    <h4 className={`font-bold leading-tight ${cls}`} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+    <h4 className={`font-bold leading-tight ${cls} ${zoomEnabled ? 'cursor-pointer' : ''}`} onClick={() => { if (zoomEnabled) setLightbox(true); }} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
   );
   const desc = product.description && (
     <p className="text-xs leading-snug line-clamp-2" style={{ color: fontBody, fontFamily: bodyFont }}>{product.description}</p>
@@ -640,9 +732,15 @@ const BentoTile = ({
     <div className="text-[10px] font-semibold truncate" style={{ color: primary }}>🏷️ {couponLine}</div>
   );
 
-  const lightboxEl = lightbox && images.length > 0 && (
-    <GalleryLightbox images={images} index={imgIdx} setIndex={setImgIdx} name={product.name} onClose={() => setLightbox(false)}
-      bg={brandColors.background || '#fff'} fontHead={fontHead} headingFont={headingFont} primary={primary} />
+  const lightboxEl = lightbox && (
+    <ProductDetailModal
+      product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
+      variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
+      price={price} original={original} discount={discount} couponLine={couponLine}
+      qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); }}
+      blocked={blocked} justAdded={justAdded} addToCartLabel={addToCartLabel}
+      brandColors={brandColors} brandFonts={brandFonts} onClose={() => setLightbox(false)}
+    />
   );
 
   const shell = {
@@ -772,7 +870,7 @@ const bentoKind = (i, total, wide) => {
 
 export const BentoGrid = ({
   products, brandColors, brandFonts, device, onAddToCart, stockMap,
-  addToCartLabel, zoomEnabled, initialProductId, getCoupons,
+  addToCartLabel, zoomEnabled, initialProductId, getCoupons, autoSlide, onProductOpen, onProductClose,
 }) => {
   const wide = device === 'desktop';
   return (
@@ -793,6 +891,9 @@ export const BentoGrid = ({
           zoomEnabled={zoomEnabled}
           autoOpen={initialProductId !== null && initialProductId !== undefined && String(product.id) === String(initialProductId)}
           applicableCoupons={getCoupons ? getCoupons(product) : []}
+          autoSlide={autoSlide}
+          onProductOpen={onProductOpen}
+          onProductClose={onProductClose}
         />
       ))}
     </div>
@@ -889,7 +990,7 @@ export const sortProducts = (list, sortBy) => {
 
 export const MarketplaceGrid = ({
   products, brandColors, brandFonts, device, onAddToCart, stockMap,
-  addToCartLabel, zoomEnabled, initialProductId, getCoupons,
+  addToCartLabel, zoomEnabled, initialProductId, getCoupons, autoSlide, onProductOpen, onProductClose,
 }) => {
   const dense = device !== 'desktop';
   return (
@@ -908,6 +1009,9 @@ export const MarketplaceGrid = ({
           zoomEnabled={zoomEnabled}
           autoOpen={initialProductId !== null && initialProductId !== undefined && String(product.id) === String(initialProductId)}
           applicableCoupons={getCoupons ? getCoupons(product) : []}
+          autoSlide={autoSlide}
+          onProductOpen={onProductOpen}
+          onProductClose={onProductClose}
         />
       ))}
     </div>
