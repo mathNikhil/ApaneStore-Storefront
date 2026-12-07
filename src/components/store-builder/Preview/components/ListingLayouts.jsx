@@ -374,7 +374,7 @@ export const SplitCategoryRail = ({
 // A last, incomplete group falls back to compact tiles so no holes are left.
 const BentoTile = ({
   product, kind, brandColors, brandFonts, onAddToCart, stockMap, addToCartLabel,
-  zoomEnabled, autoOpen, applicableCoupons,
+  zoomEnabled, autoOpen, applicableCoupons, dense,
 }) => {
   const stockOf = (id) => (id && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
   const sizeOOS = (id) => { const st = stockOf(id); return st !== null && st <= 0; };
@@ -448,7 +448,7 @@ const BentoTile = ({
   const selectStyle = { borderColor: border, color: fontHead, fontFamily: bodyFont };
 
   const selects = (multiVar || multiSize) && (
-    <div className="flex items-center gap-1.5 w-full">
+    <div className={`flex gap-1.5 w-full ${kind === 'market' && dense ? 'flex-col items-stretch' : 'items-center'}`}>
       {multiVar && (
         <select aria-label="Variant" value={variation?.id ?? ''} onChange={(e) => pickVariation(e.target.value)} className={selectCls} style={selectStyle}>
           {product.variations.map((v) => (<option key={v.id} value={v.id}>{v.name}</option>))}
@@ -544,6 +544,48 @@ const BentoTile = ({
   };
   const spanCls = kind === 'tall' ? 'row-span-2' : kind === 'wide' ? 'col-span-2' : '';
 
+  if (kind === 'market') {
+    return (
+      <article ref={ref} className="rounded-lg border overflow-hidden flex flex-col justify-between" style={shell}>
+        <div className="min-w-0">
+          <button
+            type="button"
+            onClick={() => { if (zoomEnabled && images.length) setLightbox(true); }}
+            className={`relative block w-full p-0 border-0 border-b ${dense ? 'h-32' : 'h-44'} ${zoomEnabled && images.length ? 'cursor-zoom-in' : 'cursor-default'}`}
+            style={{ borderColor: border, backgroundColor: brandColors.background || '#fff' }}
+            aria-label={zoomEnabled && images.length ? 'View picture' : undefined}
+          >
+            {images[0]
+              ? <img src={images[0]} alt={product.name} loading="lazy" className="w-full h-full object-contain" />
+              : <span className="material-symbols-outlined text-4xl text-[#bbcbb9] absolute inset-0 flex items-center justify-center">image</span>}
+            {discount > 0 && (
+              <span className="absolute top-2 left-2 text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: primary, color: '#fff' }}>
+                -{Math.round(discount)}%
+              </span>
+            )}
+          </button>
+          <div className={`${dense ? 'p-2' : 'p-3'} flex flex-col gap-1.5`}>
+            {title(dense ? 'text-xs' : 'text-sm')}
+            {!dense && desc}
+            {selects}
+            {coupon}
+          </div>
+        </div>
+        <div className={`${dense ? 'p-2 pt-0' : 'p-3 pt-1'} flex flex-col gap-2`}>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-sm font-bold" style={{ color: productOOS ? fontBody : primary }}>₹{price.toFixed(0)}</span>
+            {discount > 0 && <span className="text-[11px] line-through opacity-60" style={{ color: fontBody }}>₹{original.toFixed(0)}</span>}
+          </div>
+          <div className="flex items-center justify-between gap-1.5">
+            {!blocked && stepper}
+            {button('flex-1 !px-2')}
+          </div>
+        </div>
+        {lightboxEl}
+      </article>
+    );
+  }
+
   if (kind === 'wide') {
     return (
       <article ref={ref} className={`${spanCls} rounded-xl border p-3 grid grid-cols-[38%_minmax(0,1fr)] gap-3`} style={shell}>
@@ -638,6 +680,121 @@ export const BentoGrid = ({
           key={product.id}
           product={product}
           kind={bentoKind(i, products.length, wide)}
+          brandColors={brandColors}
+          brandFonts={brandFonts}
+          onAddToCart={onAddToCart}
+          stockMap={stockMap}
+          addToCartLabel={addToCartLabel}
+          zoomEnabled={zoomEnabled}
+          autoOpen={initialProductId !== null && initialProductId !== undefined && String(product.id) === String(initialProductId)}
+          applicableCoupons={getCoupons ? getCoupons(product) : []}
+        />
+      ))}
+    </div>
+  );
+};
+
+// ───────────────────────────── Marketplace ─────────────────────────────
+// Category icon row on top, then a dense card grid (4 columns on desktop, 2 on phone and tablet).
+// Only real data is shown: the discount badge appears when the product has a discount set.
+// There is no countdown timer and no "bestseller" style tag, because nothing in the store feeds them.
+export const MarketplaceCategoryRow = ({ categories, selectedCategory, onSelect, brand, device, imgShape, isSearching, totalCount }) => {
+  const [open, setOpen] = useState(false);
+  const mobile = device !== 'desktop';
+  const visible = mobile ? 3 : 6;
+  const list = categories || [];
+  const shown = open ? list : list.slice(0, visible);
+  const hidden = list.length - shown.length;
+  const primary = brand.colors.primary || '#25D366';
+  const fontBody = brand.colors.fontBody || '#556067';
+  const fontHead = brand.colors.fontHeader || '#191C1E';
+  const border = brand.colors.secondary || '#E0E3E6';
+  const bodyFont = brand.fonts?.body || 'Inter';
+  const round = imgShape === 'square' ? 'rounded-lg' : 'rounded-full';
+  const dot = mobile ? 'w-11 h-11' : 'w-12 h-12';
+  const allOn = selectedCategory === 'all' && !isSearching;
+
+  const item = (key, label, on, onClick, inner) => (
+    <button key={key} type="button" onClick={onClick} className="flex flex-col items-center gap-1 min-w-0 bg-transparent border-0 p-0">
+      <div className={`${dot} ${round} border-2 overflow-hidden flex items-center justify-center`}
+        style={{ borderColor: on ? primary : border, backgroundColor: on ? primary : 'transparent', color: on ? '#fff' : fontBody }}>
+        {inner}
+      </div>
+      <span className="text-[10px] sm:text-xs leading-tight text-center w-full truncate" style={{ color: on ? primary : fontHead, fontFamily: bodyFont, fontWeight: on ? 700 : 500 }}>{label}</span>
+    </button>
+  );
+
+  return (
+    <section aria-label="Categories" className="rounded-lg border p-3 mb-4" style={{ borderColor: border, backgroundColor: brand.colors.background || '#fff' }}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-bold" style={{ color: fontHead, fontFamily: bodyFont }}>Shop by category</span>
+        {list.length > visible && (
+          <button type="button" onClick={() => setOpen((o) => !o)} className="text-xs font-semibold bg-transparent border-0 p-0" style={{ color: primary }}>
+            {open ? 'Show less' : `See all ${list.length}`}
+          </button>
+        )}
+      </div>
+      <div className={`grid ${mobile ? 'grid-cols-5' : 'grid-cols-8'} gap-2.5`}>
+        {item('all', `All (${totalCount})`, allOn, () => onSelect('all'), <span className="material-symbols-outlined text-xl">apps</span>)}
+        {shown.map((c) => {
+          const img = c.image?.url || c.image?.preview;
+          return item(c.id, c.name, selectedCategory === c.id && !isSearching, () => onSelect(c.id),
+            img ? <img src={img} alt="" className="w-full h-full object-cover" /> : <span className="text-sm font-bold">{(c.name || '?').charAt(0)}</span>);
+        })}
+        {!open && hidden > 0 && item('more', `+${hidden} more`, false, () => setOpen(true), <span className="material-symbols-outlined text-xl">more_horiz</span>)}
+      </div>
+    </section>
+  );
+};
+
+export const MarketplaceToolbar = ({ title, count, sortBy, onSort, brand }) => {
+  const fontHead = brand.colors.fontHeader || '#191C1E';
+  const border = brand.colors.secondary || '#E0E3E6';
+  return (
+    <div className="flex items-center justify-between gap-2 mb-3">
+      <span className="text-sm font-bold truncate" style={{ color: fontHead, fontFamily: brand.fonts?.heading || 'Inter' }}>
+        {title} <span className="font-normal opacity-60">({count})</span>
+      </span>
+      <select aria-label="Sort products" value={sortBy} onChange={(e) => onSort(e.target.value)}
+        className="rounded border bg-transparent text-xs py-1 pl-2 pr-6 flex-shrink-0" style={{ borderColor: border, color: fontHead, fontFamily: brand.fonts?.body || 'Inter' }}>
+        <option value="recommended">Sort: Recommended</option>
+        <option value="price-asc">Price: Low to High</option>
+        <option value="price-desc">Price: High to Low</option>
+        <option value="discount">Biggest discount</option>
+        <option value="name">Name A to Z</option>
+      </select>
+    </div>
+  );
+};
+
+// Used by the tab to sort the list before it is paged
+export const sortProducts = (list, sortBy) => {
+  if (!sortBy || sortBy === 'recommended') return list;
+  const priceOf = (p) => {
+    const sz = (p.variations || []).flatMap((v) => v.sizes || []).map((s) => parseFloat(s.price)).filter((n) => !Number.isNaN(n));
+    return sz.length ? Math.min(...sz) : 0;
+  };
+  const out = [...list];
+  if (sortBy === 'price-asc') out.sort((a, b) => priceOf(a) - priceOf(b));
+  else if (sortBy === 'price-desc') out.sort((a, b) => priceOf(b) - priceOf(a));
+  else if (sortBy === 'discount') out.sort((a, b) => (b.discount || 0) - (a.discount || 0));
+  else if (sortBy === 'name') out.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  return out;
+};
+
+export const MarketplaceGrid = ({
+  products, brandColors, brandFonts, device, onAddToCart, stockMap,
+  addToCartLabel, zoomEnabled, initialProductId, getCoupons,
+}) => {
+  const dense = device !== 'desktop';
+  return (
+    <div className={`grid ${dense ? 'grid-cols-2 gap-2.5' : 'grid-cols-4 gap-4'} items-stretch`}>
+      {products.map((product) => (
+        <BentoTile
+          key={product.id}
+          product={product}
+          kind="market"
+          dense={dense}
           brandColors={brandColors}
           brandFonts={brandFonts}
           onAddToCart={onAddToCart}
