@@ -162,6 +162,18 @@ const PreviewHomeTab = ({
   const shownProducts = canObserve ? filteredProducts.slice(0, visibleCount) : filteredProducts;
   const hasMore = canObserve && visibleCount < totalFiltered;
 
+  // The search + category bar stays pinned under the header while the products scroll beneath it.
+  // Its height is shared (CSS variable) so other sticky parts can sit just below it.
+  const barRef = useRef(null);
+  const [barH, setBarH] = useState(0);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setBarH(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const handleSearchChange = (e) => {
     const value = e.target.value;
     setSearchQuery(value);
@@ -171,7 +183,7 @@ const PreviewHomeTab = ({
   const clearSearch = () => setSearchQuery('');
 
   return (
-    <div className="p-4 max-w-7xl mx-auto">
+    <div className="p-4 max-w-7xl mx-auto" style={{ '--home-bar-h': `${barH}px` }}>
       {/* For service stores, only show banner if an image was actually uploaded */}
       {!(storeType === 'service' && !banner.image && (!banner.images || banner.images.length === 0)) && (
         <PreviewBanner
@@ -207,8 +219,9 @@ const PreviewHomeTab = ({
         />
       )}
 
+      <div ref={barRef} className="sticky z-30 -mx-4 px-4" style={{ top: 'var(--store-sticky-top, 0px)', backgroundColor: brand.colors.background || '#FFFFFF' }}>
       {searchEnabled && (
-        <div className="mb-4 mt-4">
+        <div className="pt-3 pb-2">
           <div
             className="relative flex items-center rounded-full border-2 px-4 py-2"
             style={{ borderColor: isSearching ? brand.colors.primary : brand.colors.secondary }}
@@ -239,7 +252,7 @@ const PreviewHomeTab = ({
       )}
 
       {allCategories.length > 0 && listingLayout !== 'split' && listingLayout !== 'marketplace' && (
-        <div className="mb-6 pt-4 pb-6 border-b border-[#e0e3e6] overflow-x-auto hide-scrollbar">
+        <div className="pt-1 pb-3 border-b border-[#e0e3e6] overflow-x-auto hide-scrollbar">
           <div className="flex gap-3 min-w-max items-center">
             <button
               onClick={() => { setSelectedCategory('all'); clearSearch(); }}
@@ -328,6 +341,19 @@ const PreviewHomeTab = ({
           </div>
         </div>
       )}
+      {listingLayout === 'marketplace' && allCategories.length > 0 && (
+        <MarketplaceCategoryRow
+          categories={allCategories}
+          selectedCategory={selectedCategory}
+          onSelect={(id) => { setSelectedCategory(id); clearSearch(); }}
+          brand={brand}
+          device={device}
+          imgShape={imgShape}
+          isSearching={isSearching}
+          totalCount={allProducts.length}
+        />
+      )}
+      </div>
 
       {!hasProducts ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -405,18 +431,6 @@ const PreviewHomeTab = ({
             : (allCategories.find((c) => c.id === selectedCategory)?.name || 'Products');
           return (
             <>
-              {allCategories.length > 0 && (
-                <MarketplaceCategoryRow
-                  categories={allCategories}
-                  selectedCategory={selectedCategory}
-                  onSelect={(id) => { setSelectedCategory(id); clearSearch(); }}
-                  brand={brand}
-                  device={device}
-                  imgShape={imgShape}
-                  isSearching={isSearching}
-                  totalCount={allProducts.length}
-                />
-              )}
               <MarketplaceToolbar title={mTitle} count={totalFiltered} sortBy={sortBy} onSort={setSortBy} brand={{ ...brand, fonts: brandFonts }} />
               {filteredProducts.length === 0 ? emptyState : (
                 <>
