@@ -364,3 +364,290 @@ export const SplitCategoryRail = ({
     </aside>
   );
 };
+
+// ───────────────────────────── Bento Box ─────────────────────────────
+// A mosaic of tall, wide and compact tiles for small catalogues (about 10 to 60 products).
+// Desktop repeats a 6-tile pattern that exactly fills 4 columns x 2 rows:
+//   tall | wide wide | compact
+//   tall | compact | compact | compact
+// Phone and tablet use 2 columns: wide, compact, compact, repeat.
+// A last, incomplete group falls back to compact tiles so no holes are left.
+const BentoTile = ({
+  product, kind, brandColors, brandFonts, onAddToCart, stockMap, addToCartLabel,
+  zoomEnabled, autoOpen, applicableCoupons,
+}) => {
+  const stockOf = (id) => (id && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
+  const sizeOOS = (id) => { const st = stockOf(id); return st !== null && st <= 0; };
+  const firstBuyable = (sizes) => (sizes || []).find((s) => !sizeOOS(s.id)) || (sizes || [])[0] || null;
+  const [vId, setVId] = useState(() => {
+    const vs = product.variations || [];
+    return (vs.find((v) => (v.sizes || []).some((s) => !sizeOOS(s.id))) || vs[0] || {}).id ?? null;
+  });
+  const variation = (product.variations || []).find((v) => v.id === vId) || product.variations?.[0] || null;
+  const [sId, setSId] = useState(() => firstBuyable(variation?.sizes)?.id ?? null);
+  const size = (variation?.sizes || []).find((s) => s.id === sId) || firstBuyable(variation?.sizes);
+  const [qty, setQty] = useState(1);
+  const [justAdded, setJustAdded] = useState(false);
+  const [lightbox, setLightbox] = useState(false);
+  const [highlight, setHighlight] = useState(false);
+  const ref = useRef(null);
+
+  const productOOS = (product.variations || []).length > 0 &&
+    product.variations.every((v) => (v.sizes || []).every((s) => sizeOOS(s.id)));
+  const selectedOOS = size ? sizeOOS(size.id) : true;
+  const blocked = productOOS || selectedOOS;
+
+  const images = (product.images || [])
+    .map((img) => (typeof img === 'string' ? img : (img?.url || img?.preview || '')))
+    .filter(Boolean);
+
+  const primary = brandColors.primary || '#25D366';
+  const buttonColor = brandColors.button || primary;
+  const buttonLabel = brandColors.buttonLabel || '#005523';
+  const fontHead = brandColors.fontHeader || brandColors.font || '#191C1E';
+  const fontBody = brandColors.fontBody || '#556067';
+  const border = brandColors.secondary || '#E0E3E6';
+  const headingFont = brandFonts?.heading || 'Inter';
+  const bodyFont = brandFonts?.body || 'Inter';
+
+  const price = parseFloat(size?.price) || 0;
+  const discount = product.discount || 0;
+  const original = discount > 0 ? price / (1 - discount / 100) : price;
+  const coupons = couponsFor(applicableCoupons, product, variation?.id, size?.id);
+  const couponLine = coupons.length ? couponText(coupons[0]) : null;
+
+  useEffect(() => {
+    if (!autoOpen) return undefined;
+    const raf = requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlight(true);
+    });
+    const openT = zoomEnabled && images.length ? setTimeout(() => setLightbox(true), 450) : null;
+    const hlT = setTimeout(() => setHighlight(false), 3500);
+    return () => { cancelAnimationFrame(raf); if (openT) clearTimeout(openT); clearTimeout(hlT); };
+  }, [autoOpen]);
+
+  const pickVariation = (id) => {
+    const v = (product.variations || []).find((x) => String(x.id) === String(id));
+    if (!v) return;
+    setVId(v.id);
+    setSId(firstBuyable(v.sizes)?.id ?? null);
+  };
+  const add = () => {
+    if (!variation || !size || blocked) return;
+    for (let i = 0; i < qty; i++) onAddToCart(product.id, variation.id, size.id);
+    setQty(1);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1100);
+  };
+
+  const compact = kind === 'compact';
+  const multiVar = (product.variations?.length || 0) > 1;
+  const multiSize = (variation?.sizes?.length || 0) > 1;
+  const selectCls = 'rounded border bg-transparent text-[11px] py-1 pl-1.5 pr-5 min-w-0 flex-1 truncate';
+  const selectStyle = { borderColor: border, color: fontHead, fontFamily: bodyFont };
+
+  const selects = (multiVar || multiSize) && (
+    <div className="flex items-center gap-1.5 w-full">
+      {multiVar && (
+        <select aria-label="Variant" value={variation?.id ?? ''} onChange={(e) => pickVariation(e.target.value)} className={selectCls} style={selectStyle}>
+          {product.variations.map((v) => (<option key={v.id} value={v.id}>{v.name}</option>))}
+        </select>
+      )}
+      {multiSize && (
+        <select aria-label="Size" value={size?.id ?? ''} onChange={(e) => setSId(variation.sizes.find((s) => String(s.id) === e.target.value)?.id ?? null)} className={selectCls} style={selectStyle}>
+          {variation.sizes.map((s) => (
+            <option key={s.id} value={s.id} disabled={sizeOOS(s.id)}>{sizeLabel(s)}{sizeOOS(s.id) ? ' (out of stock)' : ''}</option>
+          ))}
+        </select>
+      )}
+    </div>
+  );
+
+  const priceEl = (
+    <div className="flex-shrink-0 leading-tight">
+      <div className="text-sm font-bold" style={{ color: productOOS ? fontBody : primary }}>₹{price.toFixed(0)}</div>
+      {discount > 0 && (
+        <div className="text-[10px]">
+          <span className="line-through opacity-60" style={{ color: fontBody }}>₹{original.toFixed(0)}</span>{' '}
+          <span className="font-bold" style={{ color: primary }}>{Math.round(discount)}% OFF</span>
+        </div>
+      )}
+    </div>
+  );
+
+  const stepper = (
+    <div className="inline-flex items-center rounded border" style={{ borderColor: border }}>
+      <button type="button" aria-label="Decrease" onClick={() => setQty((q) => Math.max(1, q - 1))} className="w-6 h-7 flex items-center justify-center text-sm" style={{ color: fontHead }}>−</button>
+      <span className="w-5 text-center text-xs font-semibold" style={{ color: fontHead }}>{qty}</span>
+      <button type="button" aria-label="Increase" onClick={() => setQty((q) => q + 1)} className="w-6 h-7 flex items-center justify-center text-sm" style={{ color: fontHead }}>+</button>
+    </div>
+  );
+
+  const button = (extra = '') => (
+    <button
+      type="button"
+      onClick={add}
+      disabled={blocked}
+      className={`py-1.5 px-3 rounded text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap ${extra}`}
+      style={blocked
+        ? { backgroundColor: '#e5e7eb', color: '#9ca3af', cursor: 'not-allowed' }
+        : { backgroundColor: justAdded ? primary : buttonColor, color: buttonLabel }}
+    >
+      {blocked ? 'Out of Stock' : justAdded ? 'Added ✓' : addToCartLabel}
+    </button>
+  );
+
+  const picture = (cls) => (
+    <button
+      type="button"
+      onClick={() => { if (zoomEnabled && images.length) setLightbox(true); }}
+      className={`${cls} rounded-lg border overflow-hidden flex items-center justify-center p-0 w-full ${zoomEnabled && images.length ? 'cursor-zoom-in' : 'cursor-default'}`}
+      style={{ borderColor: border, backgroundColor: brandColors.background || '#fff' }}
+      aria-label={zoomEnabled && images.length ? 'View picture' : undefined}
+    >
+      {images[0]
+        ? <img src={images[0]} alt={product.name} loading="lazy" className="w-full h-full object-contain" />
+        : <span className="material-symbols-outlined text-3xl text-[#bbcbb9]">image</span>}
+    </button>
+  );
+
+  const title = (cls) => (
+    <h4 className={`font-bold leading-tight ${cls}`} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+  );
+  const desc = product.description && (
+    <p className="text-xs leading-snug line-clamp-2" style={{ color: fontBody, fontFamily: bodyFont }}>{product.description}</p>
+  );
+  const coupon = couponLine && (
+    <div className="text-[10px] font-semibold truncate" style={{ color: primary }}>🏷️ {couponLine}</div>
+  );
+
+  const lightboxEl = lightbox && (
+    <div className="fixed inset-0 bg-black/70 z-[200] flex items-center justify-center p-4" onClick={() => setLightbox(false)}>
+      <div className="relative max-w-lg w-full rounded-xl overflow-hidden" style={{ backgroundColor: brandColors.background || '#fff' }} onClick={(e) => e.stopPropagation()}>
+        <button type="button" onClick={() => setLightbox(false)} className="absolute top-2 right-2 z-10 bg-black/40 hover:bg-black/60 text-white rounded-full p-1.5">
+          <span className="material-symbols-outlined text-lg leading-none">close</span>
+        </button>
+        <img src={images[0]} alt={product.name} className="w-full max-h-[80vh] object-contain" />
+        <div className="p-3 text-sm font-semibold" style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</div>
+      </div>
+    </div>
+  );
+
+  const shell = {
+    borderColor: border,
+    backgroundColor: brandColors.background || '#fff',
+    opacity: productOOS ? 0.75 : 1,
+    scrollMarginTop: 80,
+    boxShadow: highlight ? `0 0 0 3px ${primary}` : undefined,
+    transition: 'box-shadow .3s',
+  };
+  const spanCls = kind === 'tall' ? 'row-span-2' : kind === 'wide' ? 'col-span-2' : '';
+
+  if (kind === 'wide') {
+    return (
+      <article ref={ref} className={`${spanCls} rounded-xl border p-3 grid grid-cols-[38%_minmax(0,1fr)] gap-3`} style={shell}>
+        {picture('h-full min-h-[130px]')}
+        <div className="flex flex-col justify-between gap-2 min-w-0">
+          <div className="flex flex-col gap-1.5 min-w-0">
+            <div className="flex items-start justify-between gap-2">
+              {title('text-sm')}
+              {priceEl}
+            </div>
+            {desc}
+            {selects}
+            {coupon}
+          </div>
+          <div className="pt-2 border-t flex items-center justify-between gap-2" style={{ borderColor: `${border}80` }}>
+            {!blocked && stepper}
+            {button('flex-1')}
+          </div>
+        </div>
+        {lightboxEl}
+      </article>
+    );
+  }
+
+  if (kind === 'tall') {
+    return (
+      <article ref={ref} className={`${spanCls} rounded-xl border p-3 flex flex-col justify-between gap-3`} style={shell}>
+        <div className="flex flex-col gap-2.5 min-w-0">
+          {picture('h-52')}
+          <div className="flex flex-col gap-1">
+            {title('text-sm')}
+            {desc}
+          </div>
+          {selects}
+          {coupon}
+        </div>
+        <div className="pt-2.5 border-t flex flex-col gap-2" style={{ borderColor: `${border}80` }}>
+          <div className="flex items-center justify-between gap-2">
+            {priceEl}
+            {!blocked && stepper}
+          </div>
+          {button('w-full')}
+        </div>
+        {lightboxEl}
+      </article>
+    );
+  }
+
+  return (
+    <article ref={ref} className="rounded-xl border p-3 flex flex-col justify-between gap-2.5" style={shell}>
+      <div className="flex flex-col gap-1.5 min-w-0">
+        {picture('h-24')}
+        {title('text-xs')}
+        {selects}
+        {coupon}
+      </div>
+      <div className="pt-2 border-t flex items-center justify-between gap-2" style={{ borderColor: `${border}80` }}>
+        {priceEl}
+        {button('!px-3')}
+      </div>
+      {lightboxEl}
+    </article>
+  );
+};
+
+const bentoKind = (i, total, wide) => {
+  if (wide) {
+    // 4-column pattern, 6 tiles per group; an incomplete last group stays compact
+    const g = Math.floor(i / 6);
+    if ((g + 1) * 6 > total) return 'compact';
+    const k = i % 6;
+    return k === 0 ? 'tall' : k === 1 ? 'wide' : 'compact';
+  }
+  // 2-column pattern, 3 tiles per group (wide row + two compact)
+  const g = Math.floor(i / 3);
+  if ((g + 1) * 3 > total) return 'compact';
+  return i % 3 === 0 ? 'wide' : 'compact';
+};
+
+export const BentoGrid = ({
+  products, brandColors, brandFonts, device, onAddToCart, stockMap,
+  addToCartLabel, zoomEnabled, initialProductId, getCoupons,
+}) => {
+  const wide = device === 'desktop';
+  return (
+    <div
+      className={`grid ${wide ? 'grid-cols-4 gap-4' : 'grid-cols-2 gap-2.5'} items-stretch`}
+      style={{ gridAutoFlow: 'row dense' }}
+    >
+      {products.map((product, i) => (
+        <BentoTile
+          key={product.id}
+          product={product}
+          kind={bentoKind(i, products.length, wide)}
+          brandColors={brandColors}
+          brandFonts={brandFonts}
+          onAddToCart={onAddToCart}
+          stockMap={stockMap}
+          addToCartLabel={addToCartLabel}
+          zoomEnabled={zoomEnabled}
+          autoOpen={initialProductId !== null && initialProductId !== undefined && String(product.id) === String(initialProductId)}
+          applicableCoupons={getCoupons ? getCoupons(product) : []}
+        />
+      ))}
+    </div>
+  );
+};
