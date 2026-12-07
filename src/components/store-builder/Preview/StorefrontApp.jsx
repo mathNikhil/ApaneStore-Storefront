@@ -317,6 +317,17 @@ const StorefrontApp = ({
     setActiveTab('home');
   };
 
+  // The header stays fixed at the top; the home page's search bar pins right under it
+  const headerRef = useRef(null);
+  const [headerH, setHeaderH] = useState(0);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setHeaderH(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const AUTH_REQUIRED_TABS = ['orders']; // profile is now public
 
   const renderTab = () => {
@@ -440,17 +451,20 @@ const StorefrontApp = ({
         '--font-body': builderData?.brand?.fonts?.body || 'Inter',
         '--color-font-header': builderData?.brand?.colors?.fontHeader || '#191C1E',
         '--color-font-body': builderData?.brand?.colors?.fontBody || '#556067',
+        '--store-sticky-top': `${headerH}px`,
         fontFamily: `'${builderData?.brand?.fonts?.body || 'Inter'}', sans-serif`,
       }}
     >
       <DeviceFrameContext.Provider value={rootNode}>
-        <PreviewHeader
-          brand={storeData.brand || {}}
-          cartCount={getCartItemCount()}
-          qrActive={qrActive}
-          onScanClick={() => setShowQRScanner(true)}
-        />
-        <div className="flex-1 overflow-y-auto pb-20">
+        <div ref={headerRef} className="sticky top-0 z-40">
+          <PreviewHeader
+            brand={storeData.brand || {}}
+            cartCount={getCartItemCount()}
+            qrActive={qrActive}
+            onScanClick={() => setShowQRScanner(true)}
+          />
+        </div>
+        <div className="flex-1 pb-20">
           {renderTab()}
         </div>
         <div className="flex-shrink-0">
