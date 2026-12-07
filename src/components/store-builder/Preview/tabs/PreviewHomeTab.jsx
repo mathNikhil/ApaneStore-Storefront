@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import PreviewBanner from '../components/PreviewBanner';
 import PreviewProductCard from '../components/PreviewProductCard';
 import QRScannerModal from '../components/qr/QRScannerModal';
 
 const API = import.meta.env.VITE_API_URL || 'https://api.aapnaestore.com';
+// Product cards are built in batches as the shopper scrolls, never all at once.
+const PAGE_SIZE = 24;
 
 const PreviewHomeTab = ({
   data,
@@ -115,6 +117,38 @@ const PreviewHomeTab = ({
 
   const filteredProducts = getFilteredProducts();
   const hasProducts = allProducts.length > 0;
+
+  // ---- Scroll-loading: only build the cards the shopper can reach ----
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const sentinelRef = useRef(null);
+  const canObserve = typeof IntersectionObserver !== 'undefined';
+  const totalFiltered = filteredProducts.length;
+
+  // New category or new search starts again from the first batch
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [selectedCategory, trimmedQuery]);
+
+  // A shared product link must always have its card on the page, so open enough batches to include it
+  useEffect(() => {
+    if (initialProductId === null || initialProductId === undefined) return;
+    const idx = filteredProducts.findIndex(pr => String(pr.id) === String(initialProductId));
+    if (idx >= 0) setVisibleCount(c => (idx < c ? c : Math.ceil((idx + 1) / PAGE_SIZE) * PAGE_SIZE));
+  }, [initialProductId, totalFiltered]);
+
+  // Load the next batch when the end marker comes near the screen (re-armed after every batch)
+  useEffect(() => {
+    if (!canObserve || visibleCount >= totalFiltered) return;
+    const el = sentinelRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting)) setVisibleCount(c => c + PAGE_SIZE);
+    }, { rootMargin: '800px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visibleCount, totalFiltered, canObserve]);
+
+  // Browsers without IntersectionObserver keep the old behaviour (everything)
+  const shownProducts = canObserve ? filteredProducts.slice(0, visibleCount) : filteredProducts;
+  const hasMore = canObserve && visibleCount < totalFiltered;
 
   const handleSearchChange = (e) => {
     const value = e.target.value;
@@ -296,8 +330,9 @@ const PreviewHomeTab = ({
           </p>
         </div>
       ) : (
+        <>
         <div className={`grid ${gridColsClass} gap-3`}>
-          {filteredProducts.map((product) => (
+          {shownProducts.map((product) => (
             <PreviewProductCard
               key={product.id}
               product={product}
@@ -315,6 +350,12 @@ const PreviewHomeTab = ({
             />
           ))}
         </div>
+        {hasMore && (
+          <div ref={sentinelRef} className="flex justify-center py-6" aria-hidden="true">
+            <span className="material-symbols-outlined animate-spin opacity-50" style={{ color: brand.colors.fontBody }}>progress_activity</span>
+          </div>
+        )}
+        </>
       )}
     </div>
   );
