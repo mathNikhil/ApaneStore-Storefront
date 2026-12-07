@@ -494,7 +494,12 @@ export const SplitCategoryRail = ({
     : 'sticky top-4 self-start w-[260px] flex-shrink-0 rounded-lg border overflow-hidden flex flex-col max-h-[calc(100vh-40px)]';
 
   return (
-    <aside aria-label="Categories" className={asideCls} style={{ borderColor: border, backgroundColor: brand.colors.background || '#fff' }}>
+    <aside aria-label="Categories" className={asideCls} style={{
+      borderColor: border,
+      backgroundColor: brand.colors.background || '#fff',
+      top: 'calc(var(--store-sticky-top, 0px) + var(--home-bar-h, 0px) + 8px)',
+      maxHeight: 'calc(100vh - var(--store-sticky-top, 0px) - var(--home-bar-h, 0px) - 96px)',
+    }}>
       {!mobile && (
         <div className="p-3 border-b" style={{ borderColor: border }}>
           <input
@@ -940,7 +945,7 @@ export const MarketplaceCategoryRow = ({ categories, selectedCategory, onSelect,
           </button>
         )}
       </div>
-      <div className={`grid ${mobile ? 'grid-cols-5' : 'grid-cols-8'} gap-2.5`}>
+      <div className={`grid ${mobile ? 'grid-cols-5' : 'grid-cols-8'} gap-2.5 ${open ? 'max-h-[40vh] overflow-y-auto' : ''}`}>
         {item('all', `All (${totalCount})`, allOn, () => onSelect('all'), <span className="material-symbols-outlined text-xl">apps</span>)}
         {shown.map((c) => {
           const img = c.image?.url || c.image?.preview;
