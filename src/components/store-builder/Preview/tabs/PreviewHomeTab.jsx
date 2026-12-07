@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import PreviewBanner from '../components/PreviewBanner';
 import PreviewProductCard from '../components/PreviewProductCard';
+import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
 import { QuickOrderList, SplitCategoryRail, BentoGrid, MarketplaceGrid, MarketplaceCategoryRow, MarketplaceToolbar, sortProducts } from '../components/ListingLayouts';
 import QRScannerModal from '../components/qr/QRScannerModal';
 
@@ -389,6 +390,9 @@ const PreviewHomeTab = ({
                 zoomEnabled={data.settings?.enableImageZoom !== false}
                 initialProductId={initialProductId}
                 getCoupons={getCouponsForProduct}
+                autoSlide={settings.autoSlideProductImages || false}
+                onProductOpen={setProductUrl}
+                onProductClose={clearProductUrl}
               />
               {loadMore}
             </>
@@ -427,6 +431,9 @@ const PreviewHomeTab = ({
                     zoomEnabled={data.settings?.enableImageZoom !== false}
                     initialProductId={initialProductId}
                     getCoupons={getCouponsForProduct}
+                    autoSlide={settings.autoSlideProductImages || false}
+                    onProductOpen={setProductUrl}
+                    onProductClose={clearProductUrl}
                   />
                   {loadMore}
                 </>
@@ -449,6 +456,9 @@ const PreviewHomeTab = ({
                 zoomEnabled={data.settings?.enableImageZoom !== false}
                 initialProductId={initialProductId}
                 getCoupons={getCouponsForProduct}
+                autoSlide={settings.autoSlideProductImages || false}
+                onProductOpen={setProductUrl}
+                onProductClose={clearProductUrl}
               />
               {loadMore}
             </>
