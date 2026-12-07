@@ -148,6 +148,7 @@ const StorefrontApp = ({
     settings: {
       categoryImageSize: builderData.products.categoryImageSize || 'S',
       categoryImageShape: builderData.products.categoryImageShape || 'circle',
+      listingLayout: builderData.products.listingLayout || 'classic',
       autoSlideProductImages: builderData.products.autoSlideProductImages || false,
     },
     bannerImage: builderData.products.banner.image,
