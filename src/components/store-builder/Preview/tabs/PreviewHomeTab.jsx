@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import PreviewBanner from '../components/PreviewBanner';
 import PreviewProductCard from '../components/PreviewProductCard';
-import { QuickOrderList, SplitCategoryRail } from '../components/ListingLayouts';
+import { QuickOrderList, SplitCategoryRail, BentoGrid } from '../components/ListingLayouts';
 import QRScannerModal from '../components/qr/QRScannerModal';
 
 const API = import.meta.env.VITE_API_URL || 'https://api.aapnaestore.com';
@@ -28,7 +28,7 @@ const PreviewHomeTab = ({
   const imgShapeClass = imgShape === 'circle' ? 'rounded-full' : 'rounded-lg';
   // Product-list layout chosen by the tenant. Layouts that are not built yet, and service
   // stores (they book slots, not cart rows), keep the Classic layout.
-  const BUILT_LAYOUTS = ['quickorder', 'split'];
+  const BUILT_LAYOUTS = ['quickorder', 'split', 'bento'];
   const listingLayout = (storeType !== 'service' && BUILT_LAYOUTS.includes(settings.listingLayout)) ? settings.listingLayout : 'classic';
   const categoryNameByProduct = useMemo(() => {
     const m = new Map();
@@ -379,6 +379,26 @@ const PreviewHomeTab = ({
               <QuickOrderList
                 products={shownProducts}
                 categoryNameOf={(p) => categoryNameByProduct.get(String(p.id))}
+                brandColors={brand.colors}
+                brandFonts={brandFonts}
+                device={device}
+                onAddToCart={onAddToCart}
+                stockMap={stockMap}
+                addToCartLabel={data.addToCartLabel || 'Add to Cart'}
+                zoomEnabled={data.settings?.enableImageZoom !== false}
+                initialProductId={initialProductId}
+                getCoupons={getCouponsForProduct}
+              />
+              {loadMore}
+            </>
+          );
+        }
+
+        if (listingLayout === 'bento') {
+          return filteredProducts.length === 0 ? emptyState : (
+            <>
+              <BentoGrid
+                products={shownProducts}
                 brandColors={brand.colors}
                 brandFonts={brandFonts}
                 device={device}
