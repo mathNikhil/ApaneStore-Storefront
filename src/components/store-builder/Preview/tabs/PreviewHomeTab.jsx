@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import PreviewBanner from '../components/PreviewBanner';
 import PreviewProductCard from '../components/PreviewProductCard';
+import { QuickOrderList, SplitCategoryRail } from '../components/ListingLayouts';
 import QRScannerModal from '../components/qr/QRScannerModal';
 
 const API = import.meta.env.VITE_API_URL || 'https://api.aapnaestore.com';
@@ -25,6 +26,15 @@ const PreviewHomeTab = ({
   const imgShape = settings.categoryImageShape || 'circle';
   const imgSizeClass = imgSize === 'L' ? 'w-[72px] h-[72px]' : imgSize === 'M' ? 'w-16 h-16' : 'w-12 h-12';
   const imgShapeClass = imgShape === 'circle' ? 'rounded-full' : 'rounded-lg';
+  // Product-list layout chosen by the tenant. Layouts that are not built yet, and service
+  // stores (they book slots, not cart rows), keep the Classic layout.
+  const BUILT_LAYOUTS = ['quickorder', 'split'];
+  const listingLayout = (storeType !== 'service' && BUILT_LAYOUTS.includes(settings.listingLayout)) ? settings.listingLayout : 'classic';
+  const categoryNameByProduct = useMemo(() => {
+    const m = new Map();
+    (categories || []).forEach((c) => (c.products || []).forEach((p) => m.set(String(p.id), c.name)));
+    return m;
+  }, [categories]);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [qrActive, setQrActive] = useState(false);
@@ -226,7 +236,7 @@ const PreviewHomeTab = ({
         </div>
       )}
 
-      {allCategories.length > 0 && (
+      {allCategories.length > 0 && listingLayout !== 'split' && (
         <div className="mb-6 pt-4 pb-6 border-b border-[#e0e3e6] overflow-x-auto hide-scrollbar">
           <div className="flex gap-3 min-w-max items-center">
             <button
@@ -322,41 +332,101 @@ const PreviewHomeTab = ({
           <span className="material-symbols-outlined text-5xl text-[#bbcbb9] mb-3">inventory_2</span>
           <p className="text-sm font-medium" style={{ color: brand.colors.fontBody, fontFamily: brandFonts.body }}>No products yet</p>
         </div>
-      ) : filteredProducts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <span className="material-symbols-outlined text-5xl text-[#bbcbb9] mb-3">search_off</span>
-          <p className="text-sm font-medium" style={{ color: brand.colors.fontBody, fontFamily: brandFonts.body }}>
-            {isSearching ? `No results for "${trimmedQuery}"` : 'No products in this category'}
-          </p>
-        </div>
-      ) : (
-        <>
-        <div className={`grid ${gridColsClass} gap-3`}>
-          {shownProducts.map((product) => (
-            <PreviewProductCard
-              key={product.id}
-              product={product}
-              onAddToCart={onAddToCart}
-              brandColors={brand.colors}
-              brandFonts={brandFonts}
-              zoomEnabled={data.settings?.enableImageZoom !== false}
-              autoSlide={settings.autoSlideProductImages || false}
-              addToCartLabel={data.addToCartLabel || 'Add to Cart'}
-              stockMap={stockMap}
-              autoOpen={initialProductId !== null && String(product.id) === String(initialProductId)}
-              applicableCoupons={getCouponsForProduct(product)}
-              dineInLabel={dineInLabel}
-              booking={data.booking || {}}
-            />
-          ))}
-        </div>
-        {hasMore && (
+      ) : (() => {
+        const emptyState = (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <span className="material-symbols-outlined text-5xl text-[#bbcbb9] mb-3">search_off</span>
+            <p className="text-sm font-medium" style={{ color: brand.colors.fontBody, fontFamily: brandFonts.body }}>
+              {isSearching ? `No results for "${trimmedQuery}"` : 'No products in this category'}
+            </p>
+          </div>
+        );
+        const loadMore = hasMore && (
           <div ref={sentinelRef} className="flex justify-center py-6" aria-hidden="true">
             <span className="material-symbols-outlined animate-spin opacity-50" style={{ color: brand.colors.fontBody }}>progress_activity</span>
           </div>
-        )}
-        </>
-      )}
+        );
+        const cards = (colsClass) => (
+          <div className={`grid ${colsClass} gap-3`}>
+            {shownProducts.map((product) => (
+              <PreviewProductCard
+                key={product.id}
+                product={product}
+                onAddToCart={onAddToCart}
+                brandColors={brand.colors}
+                brandFonts={brandFonts}
+                zoomEnabled={data.settings?.enableImageZoom !== false}
+                autoSlide={settings.autoSlideProductImages || false}
+                addToCartLabel={data.addToCartLabel || 'Add to Cart'}
+                stockMap={stockMap}
+                autoOpen={initialProductId !== null && String(product.id) === String(initialProductId)}
+                applicableCoupons={getCouponsForProduct(product)}
+                dineInLabel={dineInLabel}
+                booking={data.booking || {}}
+              />
+            ))}
+          </div>
+        );
+
+        if (listingLayout === 'quickorder') {
+          return filteredProducts.length === 0 ? emptyState : (
+            <>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold" style={{ color: brand.colors.fontHeader || '#191C1E', fontFamily: brandFonts.body }}>
+                  {totalFiltered} product{totalFiltered === 1 ? '' : 's'}
+                </span>
+              </div>
+              <QuickOrderList
+                products={shownProducts}
+                categoryNameOf={(p) => categoryNameByProduct.get(String(p.id))}
+                brandColors={brand.colors}
+                brandFonts={brandFonts}
+                device={device}
+                onAddToCart={onAddToCart}
+                stockMap={stockMap}
+                addToCartLabel={data.addToCartLabel || 'Add to Cart'}
+                zoomEnabled={data.settings?.enableImageZoom !== false}
+                initialProductId={initialProductId}
+                getCoupons={getCouponsForProduct}
+              />
+              {loadMore}
+            </>
+          );
+        }
+
+        if (listingLayout === 'split') {
+          const heading = isSearching ? 'Search results'
+            : selectedCategory === 'all' ? 'All Products'
+            : (allCategories.find((c) => c.id === selectedCategory)?.name || 'Products');
+          const splitCols = { mobile: 'grid-cols-1', tablet: 'grid-cols-2', desktop: 'grid-cols-3' }[device] || 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
+          return (
+            <div className="flex gap-3 items-start">
+              <SplitCategoryRail
+                categories={allCategories}
+                selectedCategory={selectedCategory}
+                onSelect={(id) => { setSelectedCategory(id); clearSearch(); }}
+                totalCount={allProducts.length}
+                isSearching={isSearching}
+                brand={brand}
+                device={device}
+                imgShape={imgShape}
+              />
+              <section className="flex-1 min-w-0" aria-label="Products">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-sm font-bold" style={{ color: brand.colors.fontHeader || '#191C1E', fontFamily: brandFonts.heading }}>{heading}</h3>
+                  <span className="text-[11px]" style={{ color: brand.colors.fontBody, fontFamily: brandFonts.body }}>
+                    Showing {Math.min(shownProducts.length, totalFiltered)} of {totalFiltered}
+                  </span>
+                </div>
+                {filteredProducts.length === 0 ? emptyState : (<>{cards(splitCols)}{loadMore}</>)}
+              </section>
+            </div>
+          );
+        }
+
+        // Classic
+        return filteredProducts.length === 0 ? emptyState : (<>{cards(gridColsClass)}{loadMore}</>);
+      })()}
     </div>
   );
 };
