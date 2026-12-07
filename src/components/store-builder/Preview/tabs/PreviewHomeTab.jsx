@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import PreviewBanner from '../components/PreviewBanner';
 import PreviewProductCard from '../components/PreviewProductCard';
-import { QuickOrderList, SplitCategoryRail, BentoGrid } from '../components/ListingLayouts';
+import { QuickOrderList, SplitCategoryRail, BentoGrid, MarketplaceGrid, MarketplaceCategoryRow, MarketplaceToolbar, sortProducts } from '../components/ListingLayouts';
 import QRScannerModal from '../components/qr/QRScannerModal';
 
 const API = import.meta.env.VITE_API_URL || 'https://api.aapnaestore.com';
@@ -28,7 +28,7 @@ const PreviewHomeTab = ({
   const imgShapeClass = imgShape === 'circle' ? 'rounded-full' : 'rounded-lg';
   // Product-list layout chosen by the tenant. Layouts that are not built yet, and service
   // stores (they book slots, not cart rows), keep the Classic layout.
-  const BUILT_LAYOUTS = ['quickorder', 'split', 'bento'];
+  const BUILT_LAYOUTS = ['quickorder', 'split', 'bento', 'marketplace'];
   const listingLayout = (storeType !== 'service' && BUILT_LAYOUTS.includes(settings.listingLayout)) ? settings.listingLayout : 'classic';
   const categoryNameByProduct = useMemo(() => {
     const m = new Map();
@@ -36,6 +36,7 @@ const PreviewHomeTab = ({
     return m;
   }, [categories]);
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [sortBy, setSortBy] = useState('recommended');
   const [searchQuery, setSearchQuery] = useState('');
   const [qrActive, setQrActive] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
@@ -125,7 +126,7 @@ const PreviewHomeTab = ({
     return [];
   };
 
-  const filteredProducts = getFilteredProducts();
+  const filteredProducts = listingLayout === 'marketplace' ? sortProducts(getFilteredProducts(), sortBy) : getFilteredProducts();
   const hasProducts = allProducts.length > 0;
 
   // ---- Scroll-loading: only build the cards the shopper can reach ----
@@ -236,7 +237,7 @@ const PreviewHomeTab = ({
         </div>
       )}
 
-      {allCategories.length > 0 && listingLayout !== 'split' && (
+      {allCategories.length > 0 && listingLayout !== 'split' && listingLayout !== 'marketplace' && (
         <div className="mb-6 pt-4 pb-6 border-b border-[#e0e3e6] overflow-x-auto hide-scrollbar">
           <div className="flex gap-3 min-w-max items-center">
             <button
@@ -390,6 +391,46 @@ const PreviewHomeTab = ({
                 getCoupons={getCouponsForProduct}
               />
               {loadMore}
+            </>
+          );
+        }
+
+        if (listingLayout === 'marketplace') {
+          const mTitle = isSearching ? 'Search results'
+            : selectedCategory === 'all' ? 'All Products'
+            : (allCategories.find((c) => c.id === selectedCategory)?.name || 'Products');
+          return (
+            <>
+              {allCategories.length > 0 && (
+                <MarketplaceCategoryRow
+                  categories={allCategories}
+                  selectedCategory={selectedCategory}
+                  onSelect={(id) => { setSelectedCategory(id); clearSearch(); }}
+                  brand={brand}
+                  device={device}
+                  imgShape={imgShape}
+                  isSearching={isSearching}
+                  totalCount={allProducts.length}
+                />
+              )}
+              <MarketplaceToolbar title={mTitle} count={totalFiltered} sortBy={sortBy} onSort={setSortBy} brand={{ ...brand, fonts: brandFonts }} />
+              {filteredProducts.length === 0 ? emptyState : (
+                <>
+                  <MarketplaceGrid
+                    products={shownProducts}
+                    brandColors={brand.colors}
+                    brandFonts={brandFonts}
+                    device={device}
+                    onAddToCart={onAddToCart}
+                    stockMap={stockMap}
+                    addToCartLabel={data.addToCartLabel || 'Add to Cart'}
+                    zoomEnabled={data.settings?.enableImageZoom !== false}
+                    initialProductId={initialProductId}
+                    getCoupons={getCouponsForProduct}
+                  />
+                  {loadMore}
+                </>
+              )}
             </>
           );
         }
