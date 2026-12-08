@@ -466,6 +466,13 @@ const StorefrontApp = ({
         </div>
         <div className="flex-1 pb-20">
           {renderTab()}
+          {/* Brand line on browsing pages only; no exit links on cart / orders. */}
+          {(activeTab === 'home' || activeTab === 'profile') && (
+            <p className="px-4 pt-8 pb-2 text-center text-[11px]" style={{ color: 'var(--color-font-body)', opacity: 0.75 }}>
+              Built with{' '}
+              <a href="https://aapnaestore.com/?utm_source=storefront&utm_medium=footer&utm_campaign=built-with" target="_blank" rel="noopener" style={{ textDecoration: 'underline' }}>AapnaEstore</a>
+            </p>
+          )}
         </div>
         <div className="flex-shrink-0">
           <PreviewFooter
