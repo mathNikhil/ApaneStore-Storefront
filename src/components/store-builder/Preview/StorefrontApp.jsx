@@ -470,7 +470,7 @@ const StorefrontApp = ({
           {(activeTab === 'home' || activeTab === 'profile') && (
             <p className="px-4 pt-8 pb-2 text-center text-[11px]" style={{ color: 'var(--color-font-body)', opacity: 0.75 }}>
               Built with{' '}
-              <a href="https://aapnaestore.com/?utm_source=storefront&utm_medium=footer&utm_campaign=built-with" target="_blank" rel="noopener" style={{ textDecoration: 'underline' }}>AapnaEstore</a>
+              <a href="https://aapnaestore.com/profile/aboutus?utm_source=storefront&utm_medium=footer&utm_campaign=built-with" target="_blank" rel="noopener" style={{ textDecoration: 'underline' }}>AapnaEstore</a>
             </p>
           )}
         </div>
