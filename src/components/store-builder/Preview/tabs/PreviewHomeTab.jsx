@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import PreviewBanner from '../components/PreviewBanner';
 import PreviewProductCard from '../components/PreviewProductCard';
-import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
+import { setProductUrl, clearProductUrl, slugify } from '../../../../utils/productSlug';
 import { QuickOrderList, SplitCategoryRail, BentoGrid, MarketplaceGrid, MarketplaceCategoryRow, MarketplaceToolbar, sortProducts } from '../components/ListingLayouts';
 import QRScannerModal from '../components/qr/QRScannerModal';
 
@@ -37,6 +37,33 @@ const PreviewHomeTab = ({
     return m;
   }, [categories]);
   const [selectedCategory, setSelectedCategory] = useState('all');
+  // Category deep links: /category/<name-slug>. Crawlers get a real page for each
+  // category from the server; here a visitor opening that URL lands on the same
+  // category, and picking a category keeps the address bar in step.
+  const deepLinkedRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkedRef.current || !(categories || []).length) return;
+    try {
+      const m = window.location.pathname.match(/^\/category\/([^/?#]+)/);
+      if (!m) { deepLinkedRef.current = true; return; }
+      const slug = decodeURIComponent(m[1]).replace(/\/+$/, '');
+      const hit = (categories || []).find((c) => slugify(c.name || '') === slug);
+      deepLinkedRef.current = true;
+      if (hit) setSelectedCategory(hit.id);
+    } catch (e) { deepLinkedRef.current = true; }
+  }, [categories]);
+  const selectCategory = (id) => {
+    setSelectedCategory(id);
+    try {
+      if (window.location.pathname.startsWith('/product/')) return;
+      const cat = id === 'all' ? null : (categories || []).find((c) => c.id === id);
+      const slug = cat ? slugify(cat.name || '') : '';
+      const target = slug ? `/category/${slug}` : '/';
+      if (window.location.pathname !== target) {
+        window.history.replaceState(window.history.state, '', target + window.location.search);
+      }
+    } catch (e) { /* address bar is cosmetic */ }
+  };
   const [sortBy, setSortBy] = useState('recommended');
   const [searchQuery, setSearchQuery] = useState('');
   const [qrActive, setQrActive] = useState(false);
@@ -177,7 +204,7 @@ const PreviewHomeTab = ({
   const handleSearchChange = (e) => {
     const value = e.target.value;
     setSearchQuery(value);
-    if (value.trim().length > 0) setSelectedCategory('all');
+    if (value.trim().length > 0) selectCategory('all');
   };
 
   const clearSearch = () => setSearchQuery('');
@@ -255,7 +282,7 @@ const PreviewHomeTab = ({
         <div className="pt-1 pb-3 border-b border-[#e0e3e6] overflow-x-auto hide-scrollbar">
           <div className="flex gap-3 min-w-max items-center">
             <button
-              onClick={() => { setSelectedCategory('all'); clearSearch(); }}
+              onClick={() => { selectCategory('all'); clearSearch(); }}
               className="flex items-center gap-1.5 px-4 py-2 rounded-full font-medium text-sm transition-colors whitespace-nowrap border-2 hover:opacity-80 flex-shrink-0"
               style={selectedCategory === 'all' && !isSearching
                 ? { borderColor: brand.colors.primary, backgroundColor: brand.colors.primary, color: '#fff', fontFamily: brand.fonts?.body || 'Inter' }
@@ -273,7 +300,7 @@ const PreviewHomeTab = ({
                 return (
                   <button
                     key={cat.id}
-                    onClick={() => { setSelectedCategory(cat.id); clearSearch(); }}
+                    onClick={() => { selectCategory(cat.id); clearSearch(); }}
                     className="flex items-center gap-2 px-3 py-1.5 rounded-full font-medium text-sm transition-colors whitespace-nowrap border-2 hover:opacity-80 flex-shrink-0"
                     style={isSelected
                       ? { borderColor: brand.colors.primary, backgroundColor: brand.colors.primary, color: '#fff', fontFamily: brand.fonts?.body || 'Inter' }
@@ -292,7 +319,7 @@ const PreviewHomeTab = ({
                 return (
                   <button
                     key={cat.id}
-                    onClick={() => { setSelectedCategory(cat.id); clearSearch(); }}
+                    onClick={() => { selectCategory(cat.id); clearSearch(); }}
                     className="flex flex-col items-center gap-1 flex-shrink-0 hover:opacity-80 transition-opacity outline-none focus:outline-none border-0 bg-transparent p-0 appearance-none"
                     style={{ width: '80px' }}
                   >
@@ -323,7 +350,7 @@ const PreviewHomeTab = ({
               return (
                 <button
                   key={cat.id}
-                  onClick={() => { setSelectedCategory(cat.id); clearSearch(); }}
+                  onClick={() => { selectCategory(cat.id); clearSearch(); }}
                   className={`relative flex-shrink-0 overflow-hidden hover:opacity-90 transition-opacity border-2 ${imgShapeClass}`}
                   style={{ width: '110px', height: '110px', borderColor: isSelected ? brand.colors.primary : 'transparent' }}
                 >
@@ -345,7 +372,7 @@ const PreviewHomeTab = ({
         <MarketplaceCategoryRow
           categories={allCategories}
           selectedCategory={selectedCategory}
-          onSelect={(id) => { setSelectedCategory(id); clearSearch(); }}
+          onSelect={(id) => { selectCategory(id); clearSearch(); }}
           brand={brand}
           device={device}
           imgShape={imgShape}
@@ -489,7 +516,7 @@ const PreviewHomeTab = ({
               <SplitCategoryRail
                 categories={allCategories}
                 selectedCategory={selectedCategory}
-                onSelect={(id) => { setSelectedCategory(id); clearSearch(); }}
+                onSelect={(id) => { selectCategory(id); clearSearch(); }}
                 totalCount={allProducts.length}
                 isSearching={isSearching}
                 brand={brand}
