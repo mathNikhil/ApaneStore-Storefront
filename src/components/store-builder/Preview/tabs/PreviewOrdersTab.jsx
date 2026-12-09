@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { getOrderStatusColor, getOrderStatusIcon } from '../utils/mockOrders';
 import { customerReturnAPI } from '../../../../services/api';
+import RateYourPurchases from '../reviews/RateYourPurchases';
 
 const RETURN_STATUS_LABELS = {
   requested: 'Pending Review',
@@ -292,6 +293,9 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
       <p className="text-sm mb-4" style={{ color: getFontBodyColor() }}>
         {isService ? 'View and manage your appointments.' : 'Track and manage your customer fulfillments.'}
       </p>
+
+      {/* Delivered items the customer can review now */}
+      {!isService && <RateYourPurchases customerToken={customerToken} />}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-2 mb-4">

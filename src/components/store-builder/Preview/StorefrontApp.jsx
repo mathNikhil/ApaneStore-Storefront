@@ -9,6 +9,7 @@ import PreviewProfileTab from './tabs/PreviewProfileTab';
 import { usePreviewData } from './hooks/usePreviewData';
 import { customerCartAPI } from '../../../services/api';
 import { DeviceFrameContext } from './DeviceFrameContext';
+import { ReviewsProvider } from './reviews/ReviewsContext';
 import QRScannerModal from './components/qr/QRScannerModal';
 import ScannedProductModal from './components/qr/ScannedProductModal';
 
@@ -328,6 +329,17 @@ const StorefrontApp = ({
     return () => ro.disconnect();
   }, []);
 
+  // Customer reviews: everything the review pieces need, shared through context so the
+  // product pop-ups and listing layouts don't each have to pass it down.
+  const reviewsValue = useMemo(() => ({
+    enabled: !!storeId,                                   // existing reviews are always shown
+    accepting: builderData?.reviews?.enabled !== false,   // false = store stopped collecting new reviews
+    apiBase: API,
+    storeId,
+    colors: builderData?.brand?.colors || {},
+    fonts: builderData?.brand?.fonts || {},
+  }), [storeId, builderData?.reviews?.enabled, builderData?.brand?.colors, builderData?.brand?.fonts]);
+
   const AUTH_REQUIRED_TABS = ['orders']; // profile is now public
 
   const renderTab = () => {
@@ -455,6 +467,7 @@ const StorefrontApp = ({
         fontFamily: `'${builderData?.brand?.fonts?.body || 'Inter'}', sans-serif`,
       }}
     >
+      <ReviewsProvider value={reviewsValue}>
       <DeviceFrameContext.Provider value={rootNode}>
         <div ref={headerRef} className="sticky top-0 z-40">
           <PreviewHeader
@@ -487,6 +500,7 @@ const StorefrontApp = ({
           />
         </div>
       </DeviceFrameContext.Provider>
+      </ReviewsProvider>
 
       {showQRScanner && (
         <QRScannerModal

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
 
 // Product-list layouts chosen by the tenant in Step 2 ("Product List Layout").
 // They only change HOW the products are laid out. Category display, zoom, colours,
@@ -217,6 +218,7 @@ const ProductDetailModal = ({
             </div>
           </div>
         </div>
+        <ProductReviews productId={product.id} />
       </div>
     </div>
   );
@@ -408,6 +410,7 @@ const QuickOrderRow = ({
             <div className="min-w-0">
               {categoryName && <span className="text-[9px] uppercase tracking-wide" style={{ color: fontBody }}>{categoryName}</span>}
               <h4 className={`text-xs font-bold leading-tight ${zoomEnabled ? 'cursor-pointer' : ''}`} onClick={() => { if (zoomEnabled) setLightbox(true); }} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+              {!zoomEnabled && <ReviewsLink productId={product.id} onOpen={() => setLightbox(true)} />}
             </div>
             {priceBlock}
           </div>
@@ -429,6 +432,7 @@ const QuickOrderRow = ({
       <div className="min-w-0 flex flex-col gap-1 pr-2">
         {categoryName && <span className="text-[10px] uppercase tracking-wide" style={{ color: fontBody }}>{categoryName}</span>}
         <h4 className={`text-sm font-bold ${zoomEnabled ? 'cursor-pointer' : ''}`} onClick={() => { if (zoomEnabled) setLightbox(true); }} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+        {!zoomEnabled && <ReviewsLink productId={product.id} onOpen={() => setLightbox(true)} />}
         {product.description && <p className="text-xs leading-relaxed line-clamp-2" style={{ color: fontBody, fontFamily: bodyFont }}>{product.description}</p>}
         {couponLine && <div className="text-[11px] font-semibold truncate" style={{ color: primary }}>🏷️ {couponLine}</div>}
       </div>
@@ -728,7 +732,10 @@ const BentoTile = ({
   );
 
   const title = (cls) => (
-    <h4 className={`font-bold leading-tight ${cls} ${zoomEnabled ? 'cursor-pointer' : ''}`} onClick={() => { if (zoomEnabled) setLightbox(true); }} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+    <>
+      <h4 className={`font-bold leading-tight ${cls} ${zoomEnabled ? 'cursor-pointer' : ''}`} onClick={() => { if (zoomEnabled) setLightbox(true); }} style={{ color: fontHead, fontFamily: headingFont }}>{product.name}</h4>
+      {!zoomEnabled && <ReviewsLink productId={product.id} onOpen={() => setLightbox(true)} />}
+    </>
   );
   const desc = product.description && (
     <p className="text-xs leading-snug line-clamp-2" style={{ color: fontBody, fontFamily: bodyFont }}>{product.description}</p>
@@ -801,7 +808,7 @@ const BentoTile = ({
         <div className="flex flex-col justify-between gap-2 min-w-0">
           <div className="flex flex-col gap-1.5 min-w-0">
             <div className="flex items-start justify-between gap-2">
-              {title('text-sm')}
+              <div className="min-w-0 flex flex-col gap-1">{title('text-sm')}</div>
               {priceEl}
             </div>
             {desc}

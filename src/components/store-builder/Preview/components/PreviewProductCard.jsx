@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
+import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
 
 const PreviewProductCard = ({
   product,
@@ -288,6 +289,7 @@ const PreviewProductCard = ({
             </button>
           </div>
         </div>
+        <ProductReviews productId={product.id} />
       </div>
     </div>
   );
@@ -412,6 +414,7 @@ const PreviewProductCard = ({
     return (
       <div ref={cardRef} className="rounded-lg border overflow-hidden flex flex-col" style={{ backgroundColor: brandColors.background || '#FFFFFF', scrollMarginTop: 80, transition: 'box-shadow .3s', boxShadow: highlight ? `0 0 0 3px ${brandColors.primary || '#25D366'}` : undefined }}>
         {couponModal}
+        {quickViewModal}
         {/* Image */}
         <div className="aspect-square relative overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
           {images.length > 0 ? (
@@ -468,6 +471,7 @@ const PreviewProductCard = ({
             {product.description && (
               <p className="text-xs mt-0.5 line-clamp-2" style={{ color: fontBodyColor, fontFamily: bodyFont }}>{product.description}</p>
             )}
+            <div className="mt-1"><ReviewsLink productId={product.id} onOpen={() => setQuickViewOpen(true)} /></div>
           </div>
 
           {/* Variation selector */}
