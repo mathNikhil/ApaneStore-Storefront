@@ -24,18 +24,25 @@ const PreviewFooter = ({
   // This applies whether navTabs came from DB or fell back to defaults.
   // If the admin set a customIcon we keep it; label and default icon still
   // reflect the store type so "Cart" never shows on a service store.
+  // A name typed on the Navigation Tabs list wins. The cart/orders setting is
+  // only used while the tab still has its default name.
+  const pickLabel = (tabLabel, settingName, dflt) => {
+    const renamed = tabLabel && tabLabel.trim() && tabLabel.trim() !== dflt;
+    return renamed ? tabLabel : (settingName || tabLabel || dflt);
+  };
+
   const applyServiceOverrides = (tab) => {
     if (tab.id === 'cart') {
       return {
         ...tab,
-        label: isService ? 'Service' : (cartTabName || tab.label || 'Cart'),
+        label: isService ? 'Service' : pickLabel(tab.label, cartTabName, 'Cart'),
         icon: tab.customIcon ? tab.icon : (isService ? 'spa' : 'shopping_cart'),
       };
     }
     if (tab.id === 'orders') {
       return {
         ...tab,
-        label: isService ? 'Booking' : (ordersTabName || tab.label || 'Orders'),
+        label: isService ? 'Booking' : pickLabel(tab.label, ordersTabName, 'Orders'),
         icon: tab.customIcon ? tab.icon : (isService ? 'event_note' : 'receipt_long'),
       };
     }
