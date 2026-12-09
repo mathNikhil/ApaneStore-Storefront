@@ -350,6 +350,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
           returnPolicy: builderData.profile?.returnPolicy || builderData.profileSettings?.returnPolicy || builderData.returnPolicy || prev.profile.returnPolicy || '',
           shippingInfo: builderData.profile?.shippingInfo || builderData.profileSettings?.shippingInfo || builderData.shippingInfo || prev.profile.shippingInfo || '',
           storeLocations: builderData.profile?.storeLocations || builderData.profileSettings?.storeLocations || builderData.storeLocations || prev.profile.storeLocations || [],
+          pages: builderData.profile?.pages || builderData.profileSettings?.pages || prev.profile.pages || {},
           socialLinks: {
             ...prev.profile.socialLinks,
             ...(builderData.profile?.socialLinks || builderData.profileSettings?.socialLinks || builderData.socialLinks || {}),

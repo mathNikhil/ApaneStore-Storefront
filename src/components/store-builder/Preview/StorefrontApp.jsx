@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import PreviewHeader from './PreviewHeader';
 import PreviewFooter from './PreviewFooter';
+import { availablePages, parseProfileSlug, profilePagePath } from '../../../utils/profilePages';
 import PreviewCustomerAuth from './PreviewCustomerAuth';
 import PreviewHomeTab from './tabs/PreviewHomeTab';
 import PreviewCartTab from './tabs/PreviewCartTab';
@@ -21,8 +22,10 @@ const StorefrontApp = ({
   className = '',
   style = {},
   initialProductId = null,
+  initialProfilePage = null,
 }) => {
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTab] = useState(initialProfilePage ? 'profile' : 'home');
+  const [profilePage, setProfilePage] = useState(initialProfilePage);
   const [isFirstTimeCustomer, setIsFirstTimeCustomer] = useState(false);
   const [customer, setCustomer] = useState(null);
   const [customerToken, setCustomerToken] = useState(null);
@@ -58,6 +61,28 @@ const StorefrontApp = ({
       .then(d => setQrActive(d.active || false))
       .catch(() => {});
   }, [storeId]);
+
+  // Store pages live at /profile/<page>. Keep the address bar and the Back button in step.
+  const openProfilePage = (slug) => { setActiveTab('profile'); setProfilePage(slug); };
+  const closeProfilePage = () => setProfilePage(null);
+  useEffect(() => {
+    const onPop = () => {
+      const slug = parseProfileSlug();
+      if (slug) { setActiveTab('profile'); setProfilePage(slug); } else { setProfilePage(null); }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useEffect(() => {
+    const onPage = window.location.pathname.startsWith('/profile/');
+    if (activeTab === 'profile' && profilePage) {
+      const target = profilePagePath(profilePage);
+      if (window.location.pathname !== target) window.history.pushState(window.history.state, '', target + window.location.search);
+    } else if (onPage) {
+      window.history.replaceState(window.history.state, '', '/' + window.location.search);
+    }
+  }, [activeTab, profilePage]);
+  const handleTabChange = (id) => { setProfilePage(null); setActiveTab(id); };
 
   const handleQRScanned = (product) => {
     setShowQRScanner(false);
@@ -437,6 +462,9 @@ const StorefrontApp = ({
             onDeleteAccount={handleDeleteAccount}
             isFirstTime={isFirstTimeCustomer}
             onProfileSaved={() => { setIsFirstTimeCustomer(false); }}
+            profilePage={profilePage}
+            onOpenProfilePage={openProfilePage}
+            onCloseProfilePage={closeProfilePage}
           />
         );
       default:
@@ -480,8 +508,20 @@ const StorefrontApp = ({
         <div className="flex-1 pb-20">
           {renderTab()}
           {/* Brand line on browsing pages only; no exit links on cart / orders. */}
+          {(activeTab === 'home' || activeTab === 'profile') && (() => {
+            const pgs = availablePages(storeData.profile);
+            if (!pgs.length) return null;
+            return (
+              <nav aria-label="Store pages" className="px-4 pt-8 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px]" style={{ color: 'var(--color-font-body)' }}>
+                {pgs.map((pg) => (
+                  <a key={pg.id} href={profilePagePath(pg.slug)} style={{ textDecoration: 'underline', opacity: 0.85 }}
+                    onClick={(e) => { e.preventDefault(); openProfilePage(pg.slug); }}>{pg.title}</a>
+                ))}
+              </nav>
+            );
+          })()}
           {(activeTab === 'home' || activeTab === 'profile') && (
-            <p className="px-4 pt-8 pb-2 text-center text-[11px]" style={{ color: 'var(--color-font-body)', opacity: 0.75 }}>
+            <p className="px-4 pt-3 pb-2 text-center text-[11px]" style={{ color: 'var(--color-font-body)', opacity: 0.75 }}>
               Built with{' '}
               <a href="https://aapnaestore.com/profile/aboutus?utm_source=storefront&utm_medium=footer&utm_campaign=built-with" target="_blank" rel="noopener" style={{ textDecoration: 'underline' }}>AapnaEstore</a>
             </p>
@@ -490,7 +530,7 @@ const StorefrontApp = ({
         <div className="flex-shrink-0">
           <PreviewFooter
             activeTab={activeTab}
-            onChange={setActiveTab}
+            onChange={handleTabChange}
             brandColors={storeData.brand?.colors || {}}
             brandFonts={storeData.brand?.fonts || { heading: 'Inter', body: 'Inter' }}
             cartTabName={storeData.cart?.tabName || 'Cart'}

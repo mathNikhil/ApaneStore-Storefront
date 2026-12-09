@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import ProfilePageView from './ProfilePageView';
+import { availablePages, profilePagePath } from '../../../../utils/profilePages';
 
 const INDIAN_STATES = ['Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Delhi','Jammu and Kashmir','Ladakh','Puducherry','Chandigarh','Andaman and Nicobar Islands','Dadra and Nagar Haveli and Daman and Diu','Lakshadweep'];
 
@@ -68,6 +70,9 @@ const PreviewProfileTab = ({
   onDeleteAccount,
   isFirstTime,
   onProfileSaved,
+  profilePage = null,
+  onOpenProfilePage,
+  onCloseProfilePage,
 }) => {
   const { profile, brand, address, storeType } = data || {};
   const isService = storeType === 'service';
@@ -238,6 +243,16 @@ const PreviewProfileTab = ({
   const handleAddressChange = (field, value) => {
     setAddressForm(prev => ({ ...prev, [field]: value }));
   };
+
+  // A store page (About, Contact, Returns, ...) has its own link: /profile/<page>
+  if (profilePage) {
+    return (
+      <div className="max-w-3xl mx-auto pb-24">
+        <ProfilePageView slug={profilePage} data={data} onBack={onCloseProfilePage} onOpenPage={onOpenProfilePage} />
+      </div>
+    );
+  }
+  const storePages = availablePages(profile);
 
   return (
     <div className="p-4 max-w-3xl mx-auto pb-24">
@@ -752,96 +767,24 @@ const PreviewProfileTab = ({
         </div>
       )}
 
-      {/* ABOUT US - From Step 7 */}
-      <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
-        <h3 className="font-semibold text-sm mb-2" style={{ color: brandColors.fontHeader, fontFamily: brandFonts?.body || 'Inter' }}>
-          About Us
-        </h3>
-        <p className="text-sm leading-relaxed" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-          {aboutUs}
-        </p>
-      </div>
-
-      {/* RETURN POLICY */}
-      {profile?.returnPolicy && (
-        <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
-          <h3 className="font-semibold text-sm mb-2" style={{ color: brandColors.fontHeader, fontFamily: brandFonts?.body || 'Inter' }}>
-            Return & Exchange Policy
+      {/* STORE PAGES - each one is its own link (/profile/<page>), set up in Step 7 */}
+      {storePages.length > 0 && (
+        <div className="rounded-lg border mb-4 overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
+          <h3 className="font-semibold text-sm px-4 pt-4 pb-2" style={{ color: brandColors.fontHeader, fontFamily: brandFonts?.body || 'Inter' }}>
+            About this store
           </h3>
-          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-            {profile.returnPolicy}
-          </p>
-        </div>
-      )}
-
-      {/* SHIPPING INFO */}
-      {profile?.shippingInfo && (
-        <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
-          <h3 className="font-semibold text-sm mb-2" style={{ color: brandColors.fontHeader, fontFamily: brandFonts?.body || 'Inter' }}>
-            Shipping Information
-          </h3>
-          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-            {profile.shippingInfo}
-          </p>
-        </div>
-      )}
-
-      {/* SUPPORT DETAILS - From Step 7 */}
-      {(supportDetails.officeNumber || supportDetails.supportEmail || supportDetails.supportTime) && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
-        <h3 className="font-semibold text-sm mb-3" style={{ color: brandColors.fontHeader, fontFamily: brandFonts?.body || 'Inter' }}>
-          Support Details
-        </h3>
-        <div className="space-y-2">
-          <div className="flex justify-between text-sm">
-            <span style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>Phone</span>
-            <span style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>{supportDetails.officeNumber}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>Email</span>
-            <span style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>{supportDetails.supportEmail}</span>
-          </div>
-          <div className="flex justify-between text-sm">
-            <span style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>Business Hours</span>
-            <span style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>{supportDetails.supportTime}</span>
-          </div>
-        </div>
-      </div>}
-
-      {/* MAIN STORE ADDRESS */}
-      {profile?.storeAddress && (
-        <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
-          <h3 className="font-semibold text-sm mb-3" style={{ color: brandColors.fontHeader, fontFamily: brandFonts?.body || 'Inter' }}>
-            {isService ? 'Our Branches' : 'Our Location'}
-          </h3>
-          <div className="flex items-start gap-2">
-            <span className="material-symbols-outlined text-base mt-0.5" style={{ color: brandColors.primary }}>location_on</span>
-            <div>
-              <p className="text-sm font-semibold" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                Main Store
-              </p>
-              <p className="text-xs mt-0.5" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                {profile.storeAddress}{profile.storeCity ? ', ' + profile.storeCity : ''}{profile.storeState ? ', ' + profile.storeState : ''}{profile.storePincode ? ' - ' + profile.storePincode : ''}
-              </p>
-            </div>
-          </div>
-
-          {/* Additional Locations / Branches */}
-          {(profile?.storeLocations || []).filter(loc => isService ? loc.name : (loc.name && loc.address)).map(function(loc) {
+          {storePages.map(function(pg) {
             return (
-              <div key={loc.id} className="flex items-start gap-2 mt-3 pt-3 border-t border-[#e0e3e6]">
-                <span className="material-symbols-outlined text-base mt-0.5" style={{ color: brandColors.primary }}>store</span>
-                <div>
-                  <p className="text-sm font-semibold" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                    {loc.name}
-                  </p>
-                  <p className="text-xs mt-0.5" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                    {loc.address}{loc.city ? ', ' + loc.city : ''}{loc.state ? ', ' + loc.state : ''}{loc.pincode ? ' - ' + loc.pincode : ''}
-                  </p>
-                  {loc.phone && (
-                    <p className="text-xs mt-0.5" style={{ color: brandColors.primary }}>📞 {loc.phone}</p>
-                  )}
-                </div>
-              </div>
+              <a
+                key={pg.id}
+                href={profilePagePath(pg.slug)}
+                onClick={function(e) { e.preventDefault(); if (onOpenProfilePage) onOpenProfilePage(pg.slug); }}
+                className="flex items-center gap-3 px-4 py-3 border-t border-[#e0e3e6] hover:bg-[#f2f4f7] transition-colors"
+              >
+                <span className="material-symbols-outlined text-xl" style={{ color: brandColors.primary }}>{pg.icon}</span>
+                <span className="flex-1 text-sm" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>{pg.title}</span>
+                <span className="material-symbols-outlined text-base" style={{ color: brandColors.fontBody, opacity: 0.5 }}>chevron_right</span>
+              </a>
             );
           })}
         </div>

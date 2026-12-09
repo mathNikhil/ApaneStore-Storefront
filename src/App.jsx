@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import StorefrontApp from './components/store-builder/Preview/StorefrontApp';
 import { publicStoreAPI } from './services/api';
 import { parseProductIdFromPath } from './utils/productSlug';
+import { parseProfileSlug } from './utils/profilePages';
 
 const mapConfigToBuilderData = (config) => ({
   ...config,
@@ -42,6 +43,7 @@ function App() {
   const [catalogLoaded, setCatalogLoaded] = useState(false);
 
   const initialProductId = parseProductIdFromPath();
+  const initialProfilePage = parseProfileSlug();
 
   // Detect device type based on screen width
   const getDevice = () => {
@@ -177,6 +179,7 @@ function App() {
       className="min-h-screen"
       style={{ minHeight: '100vh', backgroundColor: builderData.brand.colors.background }}
       initialProductId={initialProductId}
+      initialProfilePage={initialProfilePage}
       stockMap={stockMap}
     />
   );
