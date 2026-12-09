@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import ProfilePageView from './ProfilePageView';
+import ProfileSideNav from './ProfileSideNav';
 import { availablePages, profilePagePath } from '../../../../utils/profilePages';
 
 const INDIAN_STATES = ['Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Delhi','Jammu and Kashmir','Ladakh','Puducherry','Chandigarh','Andaman and Nicobar Islands','Dadra and Nagar Haveli and Daman and Diu','Lakshadweep'];
@@ -74,6 +75,10 @@ const PreviewProfileTab = ({
   onOpenProfilePage,
   onCloseProfilePage,
 }) => {
+  const [localPage, setLocalPage] = useState(null);
+  const pageOpen = onOpenProfilePage ? profilePage : localPage;
+  const openPage = onOpenProfilePage || setLocalPage;
+  const closePage = onCloseProfilePage || (() => setLocalPage(null));
   const { profile, brand, address, storeType } = data || {};
   const isService = storeType === 'service';
   const brandColors = brand?.colors || {};
@@ -245,17 +250,26 @@ const PreviewProfileTab = ({
   };
 
   // A store page (About, Contact, Returns, ...) has its own link: /profile/<page>
-  if (profilePage) {
+  const storePages = availablePages(profile);
+  const navEl = (
+    <ProfileSideNav pages={storePages} activeSlug={pageOpen} onOpenPage={openPage} onOpenAccount={closePage}
+      colors={brandColors} fonts={brandFonts} />
+  );
+  if (pageOpen) {
     return (
-      <div className="max-w-5xl mx-auto pb-24">
-        <ProfilePageView slug={profilePage} data={data} onBack={onCloseProfilePage} onOpenPage={onOpenProfilePage} />
+      <div className="max-w-5xl mx-auto p-4 pb-24 md:flex md:gap-8 md:items-start">
+        {navEl}
+        <div className="flex-1 min-w-0">
+          <ProfilePageView slug={pageOpen} data={data} onBack={closePage} onOpenPage={openPage} />
+        </div>
       </div>
     );
   }
-  const storePages = availablePages(profile);
 
   return (
-    <div className="p-4 max-w-3xl mx-auto pb-24">
+    <div className="max-w-5xl mx-auto p-4 pb-24 md:flex md:gap-8 md:items-start">
+      {navEl}
+      <div className="flex-1 min-w-0 max-w-3xl">
 
 
       {/* PROFILE HEADER */}
@@ -767,29 +781,6 @@ const PreviewProfileTab = ({
         </div>
       )}
 
-      {/* STORE PAGES - each one is its own link (/profile/<page>), set up in Step 7 */}
-      {storePages.length > 0 && (
-        <div className="rounded-lg border mb-4 overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
-          <h3 className="font-semibold text-sm px-4 pt-4 pb-2" style={{ color: brandColors.fontHeader, fontFamily: brandFonts?.body || 'Inter' }}>
-            About this store
-          </h3>
-          {storePages.map(function(pg) {
-            return (
-              <a
-                key={pg.id}
-                href={profilePagePath(pg.slug)}
-                onClick={function(e) { e.preventDefault(); if (onOpenProfilePage) onOpenProfilePage(pg.slug); }}
-                className="flex items-center gap-3 px-4 py-3 border-t border-[#e0e3e6] hover:bg-[#f2f4f7] transition-colors"
-              >
-                <span className="material-symbols-outlined text-xl" style={{ color: brandColors.primary }}>{pg.icon}</span>
-                <span className="flex-1 text-sm" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>{pg.title}</span>
-                <span className="material-symbols-outlined text-base" style={{ color: brandColors.fontBody, opacity: 0.5 }}>chevron_right</span>
-              </a>
-            );
-          })}
-        </div>
-      )}
-
       {/* SOCIAL MEDIA - From Step 7, clickable icons linking to the tenant's pages */}
       {socialEntries.length > 0 && (
         <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
@@ -838,6 +829,7 @@ const PreviewProfileTab = ({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

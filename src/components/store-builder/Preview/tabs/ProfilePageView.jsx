@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { availablePages, pageBySlug, pageHasContent, aboutText, faqItems, profilePagePath } from '../../../../utils/profilePages';
+import React, { useEffect } from 'react';
+import { pageBySlug, pageHasContent, aboutText, faqItems } from '../../../../utils/profilePages';
 
 // One store profile page (About, Contact, Returns, ...). Read-only.
-const ProfilePageView = ({ slug, data, onBack, onOpenPage }) => {
-  const [menuOpen, setMenuOpen] = useState(false);
+const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
   const profile = (data && data.profile) || {};
   const brand = (data && data.brand) || {};
   const colors = brand.colors || {};
@@ -13,10 +12,7 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage }) => {
   const page = pageBySlug(slug);
   const exists = !!page && pageHasContent(page.id, profile);
   const pages = profile.pages || {};
-  const allPages = availablePages(profile);
   const faqs = page && page.id === 'faq' ? faqItems(profile) : [];
-
-  useEffect(() => { setMenuOpen(false); }, [slug]);
 
   // Browser tab title, and FAQ structured data for crawlers that run JavaScript.
   useEffect(() => {
@@ -44,21 +40,12 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage }) => {
   const cardStyle = { backgroundColor: colors.background || '#FFFFFF' };
   const addr = (a, c, s, p) => `${a || ''}${c ? ', ' + c : ''}${s ? ', ' + s : ''}${p ? ' - ' + p : ''}`;
 
-  const Back = (
-    <button type="button" onClick={onBack} className="flex items-center gap-1 text-sm font-semibold mb-3" style={{ color: colors.primary }}>
-      <span className="material-symbols-outlined text-base">arrow_back</span>
-      Profile
-    </button>
-  );
-
   if (!exists) {
     return (
-      <div className="p-4">
-        {Back}
-        <div className={card} style={cardStyle}>
-          <h1 className="font-semibold text-base mb-1" style={head}>Page not available</h1>
-          <p className="text-sm" style={body}>This store has not published this page.</p>
-        </div>
+      <div className={card} style={cardStyle}>
+        <h1 className="font-semibold text-base mb-1" style={head}>Page not available</h1>
+        <p className="text-sm mb-3" style={body}>This store has not published this page.</p>
+        <button type="button" onClick={onBack} className="text-sm font-semibold" style={{ color: colors.primary }}>Back to my profile</button>
       </div>
     );
   }
@@ -144,57 +131,10 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage }) => {
     content = <p className="text-sm leading-relaxed whitespace-pre-line" style={body}>{text}</p>;
   }
 
-  const go = (slug2) => { setMenuOpen(false); onOpenPage(slug2); };
-  const navLink = (pg, extra) => {
-    const active = pg.id === page.id;
-    return (
-      <a key={pg.id} href={profilePagePath(pg.slug)} aria-current={active ? 'page' : undefined}
-        onClick={(e) => { e.preventDefault(); go(pg.slug); }}
-        className={'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ' + (extra || '')}
-        style={{ ...body, backgroundColor: active ? (colors.primary || '#25D366') + '1f' : 'transparent', color: active ? colors.primary : body.color, fontWeight: active ? 600 : 400 }}>
-        <span className="material-symbols-outlined text-xl">{pg.icon}</span>
-        <span className="flex-1">{pg.title}</span>
-      </a>
-    );
-  };
-
   return (
-    <div className="p-4 md:flex md:gap-8 md:items-start">
-      {/* Side navigation (tablet and desktop) */}
-      <aside className="hidden md:block w-64 shrink-0 sticky" style={{ top: 'calc(var(--store-sticky-top, 0px) + 16px)' }}>
-        <button type="button" onClick={onBack} className="flex items-center gap-1 text-sm font-semibold mb-3 px-3" style={{ color: colors.primary }}>
-          <span className="material-symbols-outlined text-base">arrow_back</span>
-          Profile
-        </button>
-        <nav aria-label="Store pages" className="rounded-lg border p-2" style={cardStyle}>
-          {allPages.map((pg) => navLink(pg))}
-        </nav>
-      </aside>
-
-      <div className="flex-1 min-w-0">
-        {/* Burger menu (mobile) */}
-        <div className="md:hidden mb-4 relative">
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={onBack} aria-label="Back to profile" className="p-1" style={{ color: colors.primary }}>
-              <span className="material-symbols-outlined">arrow_back</span>
-            </button>
-            <button type="button" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-controls="store-pages-menu"
-              className="flex-1 flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold"
-              style={{ ...cardStyle, ...head }}>
-              <span className="truncate">{page.title}</span>
-              <span className="material-symbols-outlined">{menuOpen ? 'close' : 'menu'}</span>
-            </button>
-          </div>
-          {menuOpen && (
-            <nav id="store-pages-menu" aria-label="Store pages" className="absolute left-0 right-0 mt-2 rounded-lg border p-2 shadow-lg z-30" style={cardStyle}>
-              {allPages.map((pg) => navLink(pg))}
-            </nav>
-          )}
-        </div>
-
-        <h1 className="font-semibold text-lg mb-3" style={head}>{page.title}</h1>
-        <div className={card} style={cardStyle}>{content}</div>
-      </div>
+    <div>
+      <h1 className="font-semibold text-lg mb-3" style={head}>{page.title}</h1>
+      <div className={card} style={cardStyle}>{content}</div>
     </div>
   );
 };
