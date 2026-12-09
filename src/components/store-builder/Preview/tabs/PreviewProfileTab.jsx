@@ -247,7 +247,7 @@ const PreviewProfileTab = ({
   // A store page (About, Contact, Returns, ...) has its own link: /profile/<page>
   if (profilePage) {
     return (
-      <div className="max-w-3xl mx-auto pb-24">
+      <div className="max-w-5xl mx-auto pb-24">
         <ProfilePageView slug={profilePage} data={data} onBack={onCloseProfilePage} onOpenPage={onOpenProfilePage} />
       </div>
     );
