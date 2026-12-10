@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import ThumbImg from './ThumbImg';
+import { isSlowNetwork } from '../../../../utils/network';
 import ReactDOM from 'react-dom';
 import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
 import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
@@ -9,6 +11,7 @@ const PreviewProductCard = ({
   brandColors,
   zoomEnabled = true,
   autoSlide = false,
+  priority = false,
   brandFonts = { heading: 'Inter', body: 'Inter' },
   addToCartLabel = 'Add to Cart',
   autoOpen = false,
@@ -39,6 +42,35 @@ const PreviewProductCard = ({
   ).filter(Boolean);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  // Gallery photos are mounted one at a time: the visible one first, the next
+  // one only after the visible one has finished loading. Mounting all of them
+  // (hidden at opacity 0) made every card download its whole gallery up front.
+  const [slowNet] = useState(isSlowNetwork);
+  const [reached, setReached] = useState(() => new Set([0]));
+  // Width of the photo slot, measured before first paint, decides whether the
+  // small copy is enough (grid cards) or the full one is needed (big single-column cards).
+  const slotRef = useRef(null);
+  const [slotW, setSlotW] = useState(null);
+  useLayoutEffect(() => {
+    const w = slotRef.current ? slotRef.current.clientWidth : 0;
+    setSlotW(w || 0);
+  }, []);
+  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const wantThumb = slotW > 0 && slotW * dpr <= 520;
+  const [loaded, setLoaded] = useState(() => new Set());
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
+  const markLoaded = (idx) => setLoaded(prev => (prev.has(idx) ? prev : new Set(prev).add(idx)));
+  useEffect(() => {
+    setReached(prev => {
+      const want = [activeImageIndex];
+      if (images.length > 1 && !slowNet && loaded.has(activeImageIndex)) want.push((activeImageIndex + 1) % images.length);
+      if (want.every(i => prev.has(i))) return prev;
+      const n = new Set(prev);
+      want.forEach(i => n.add(i));
+      return n;
+    });
+  }, [activeImageIndex, loaded, images.length]);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
   const cardRef = useRef(null);
   const [highlight, setHighlight] = useState(false);
@@ -109,9 +141,12 @@ const PreviewProductCard = ({
   }, [quickViewOpen]);
 
   useEffect(() => {
-    if (images.length <= 1 || !autoSlide) return;
+    if (images.length <= 1 || !autoSlide || slowNet) return;
     const interval = setInterval(() => {
-      setActiveImageIndex(prev => (prev + 1) % images.length);
+      setActiveImageIndex(prev => {
+        const next = (prev + 1) % images.length;
+        return loadedRef.current.has(next) ? next : prev;
+      });
     }, 2800);
     return () => clearInterval(interval);
   }, [images.length, autoSlide]);
@@ -199,9 +234,9 @@ const PreviewProductCard = ({
             style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
             {images.length > 0 ? (
               <>
-                {images.map((img, idx) => (
+                {images.map((img, idx) => reached.has(idx) && (
                   <img key={img.id || idx} src={typeof img === 'string' ? img : img?.url} alt={product.name}
-                    loading="lazy"
+                    loading="lazy" decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
                     className="absolute inset-0 w-full h-full object-contain transition-opacity duration-500"
                     style={{ opacity: idx === activeImageIndex ? 1 : 0 }} />
                 ))}
@@ -416,12 +451,12 @@ const PreviewProductCard = ({
         {couponModal}
         {quickViewModal}
         {/* Image */}
-        <div className="aspect-square relative overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
+        <div ref={slotRef} className="aspect-square relative overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
           {images.length > 0 ? (
             <>
-              {images.map((img, idx) => (
-                <img key={img.id || idx} src={typeof img === 'string' ? img : img?.url} alt={product.name}
-                  loading="lazy"
+              {images.map((img, idx) => slotW !== null && reached.has(idx) && (
+                <ThumbImg key={img.id || idx} src={typeof img === 'string' ? img : img?.url} thumb={wantThumb} alt={product.name}
+                  loading={priority && idx === 0 ? "eager" : "lazy"} fetchPriority={priority && idx === 0 ? "high" : undefined} decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
                   className="absolute inset-0 w-full h-full object-contain transition-opacity duration-700"
                   style={{ opacity: idx === activeImageIndex ? 1 : 0 }} />
               ))}
@@ -565,6 +600,7 @@ const PreviewProductCard = ({
     <div ref={cardRef} className="rounded-lg border overflow-hidden hover:shadow-md transition-shadow flex flex-col relative" style={{ backgroundColor: brandColors.background || '#FFFFFF', scrollMarginTop: 80, transition: 'box-shadow .3s', boxShadow: highlight ? `0 0 0 3px ${brandColors.primary || '#25D366'}` : undefined }}>
 
       <div
+        ref={slotRef}
         className={`aspect-square relative overflow-hidden ${images.length > 0 ? 'cursor-zoom-in' : ''}`}
         style={{ backgroundColor: brandColors.background || '#FFFFFF' }}
         onClick={handleCardImageClick}
@@ -574,9 +610,9 @@ const PreviewProductCard = ({
         )}
         {images.length > 0 ? (
           <>
-            {images.map((img, idx) => (
-              <img key={img.id || idx} src={typeof img === 'string' ? img : img?.url} alt={product.name}
-                loading="lazy"
+            {images.map((img, idx) => slotW !== null && reached.has(idx) && (
+              <ThumbImg key={img.id || idx} src={typeof img === 'string' ? img : img?.url} thumb={wantThumb} alt={product.name}
+                loading={priority && idx === 0 ? "eager" : "lazy"} fetchPriority={priority && idx === 0 ? "high" : undefined} decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
                 className="absolute inset-0 w-full h-full object-contain transition-opacity duration-700"
                 style={{ opacity: idx === activeImageIndex ? 1 : 0 }} />
             ))}

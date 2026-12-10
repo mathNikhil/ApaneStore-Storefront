@@ -403,10 +403,11 @@ const PreviewHomeTab = ({
         );
         const cards = (colsClass) => (
           <div className={`grid ${colsClass} gap-3`}>
-            {shownProducts.map((product) => (
+            {shownProducts.map((product, cardIdx) => (
               <PreviewProductCard
                 key={product.id}
                 product={product}
+                priority={cardIdx < 2}
                 onAddToCart={onAddToCart}
                 brandColors={brand.colors}
                 brandFonts={brandFonts}

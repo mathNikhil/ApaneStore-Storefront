@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import ThumbImg from './ThumbImg';
 import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
 
 // Product-list layouts chosen by the tenant in Step 2 ("Product List Layout").
@@ -373,7 +374,7 @@ const QuickOrderRow = ({
       aria-label={zoomEnabled ? 'View details' : undefined}
     >
       {images[imgIdx]
-        ? <img src={images[imgIdx]} alt={product.name} loading="lazy" className="w-full h-full object-cover object-top" />
+        ? <ThumbImg src={images[imgIdx]} alt={product.name} loading="lazy" decoding="async" className="w-full h-full object-cover object-top" />
         : <span className="material-symbols-outlined text-2xl text-[#bbcbb9]">image</span>}
       {images.length > 1 && (
         <span className="absolute bottom-0.5 right-0.5 text-[9px] leading-none px-1 py-0.5 rounded bg-black/55 text-white">{imgIdx + 1}/{images.length}</span>

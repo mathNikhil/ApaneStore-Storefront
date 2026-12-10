@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { isSlowNetwork } from '../../../../utils/network';
 
 // Accepts either:
 //   image  — legacy single string (backward-compat)
@@ -36,9 +37,24 @@ const PreviewBanner = ({
   const [activeIdx, setActiveIdx] = useState(0);
   const timerRef = useRef(null);
 
+  // Only the visible slide is downloaded at first; the next one is mounted
+  // shortly after, so it is ready before the auto-slide gets to it. Before,
+  // every banner image was fetched up front.
+  const [slowNet] = useState(isSlowNetwork);
+  const [mounted, setMounted] = useState(() => new Set([0]));
+  useEffect(() => {
+    setMounted(prev => (prev.has(activeIdx) ? prev : new Set(prev).add(activeIdx)));
+    if (!isMulti || slowNet) return;
+    const t = setTimeout(() => {
+      const n = (activeIdx + 1) % allImages.length;
+      setMounted(prev => (prev.has(n) ? prev : new Set(prev).add(n)));
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [activeIdx, isMulti, allImages.length]);
+
   // Auto-slide every 3.5 s when multi-banner
   useEffect(() => {
-    if (!isMulti) return;
+    if (!isMulti || slowNet) return;
     timerRef.current = setInterval(() => {
       setActiveIdx(prev => (prev + 1) % allImages.length);
     }, 3500);
@@ -48,7 +64,7 @@ const PreviewBanner = ({
   const goTo = (idx) => {
     clearInterval(timerRef.current);
     setActiveIdx(idx);
-    if (isMulti) {
+    if (isMulti && !slowNet) {
       timerRef.current = setInterval(() => {
         setActiveIdx(prev => (prev + 1) % allImages.length);
       }, 3500);
@@ -94,12 +110,13 @@ const PreviewBanner = ({
       }}
     >
       {/* Image layer — fade transition between slides */}
-      {allImages.map((slide, i) => (
+      {allImages.map((slide, i) => mounted.has(i) && (
         <SlideImage
           key={slide.url + i}
           slide={slide}
           containerH={containerH}
           opacity={i === activeIdx ? 1 : 0}
+          priority={i === 0}
         />
       ))}
 
@@ -212,7 +229,7 @@ const PreviewBanner = ({
 
 // SlideImage: if crop coords saved, CSS-positions the image to show exactly that
 // region. Otherwise falls back to object-fit: cover. Original file is never touched.
-const SlideImage = ({ slide, containerH, opacity }) => {
+const SlideImage = ({ slide, containerH, opacity, priority = false }) => {
   const containerRef = useRef(null);
   const [containerW, setContainerW] = useState(0);
   const [containerActualH, setContainerActualH] = useState(containerH);
@@ -257,6 +274,7 @@ const SlideImage = ({ slide, containerH, opacity }) => {
   return (
     <div ref={containerRef} style={{ position: 'absolute', inset: 0, opacity, transition: 'opacity 0.6s ease-in-out', overflow: 'hidden', pointerEvents: 'none' }}>
       <img src={slide.url} alt="" draggable={false}
+        loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async"
         onLoad={e => setNatural({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
         style={imgStyle} />
     </div>
