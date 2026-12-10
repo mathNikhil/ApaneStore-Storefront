@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { isSlowNetwork } from '../../../../utils/network';
 import { bannerStart, bannerDone } from '../../../../utils/imageQueue';
+import ThumbImg from './ThumbImg';
 
 // Accepts either:
 //   image  — legacy single string (backward-compat)
@@ -246,6 +247,13 @@ const SlideImage = ({ slide, containerH, opacity, priority = false, onSettled })
   const [containerW, setContainerW] = useState(0);
   const [containerActualH, setContainerActualH] = useState(containerH);
   const [natural, setNatural] = useState({ w: 0, h: 0 });
+  // A 960px copy is plenty unless the slide uses a saved crop (its numbers refer
+  // to the original picture) or a big retina desktop screen.
+  const [useSmall] = useState(() => {
+    if (slide.crop || typeof window === 'undefined') return false;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    return Math.min(window.innerWidth || 0, 900) * dpr <= 1000;
+  });
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -285,7 +293,7 @@ const SlideImage = ({ slide, containerH, opacity, priority = false, onSettled })
 
   return (
     <div ref={containerRef} style={{ position: 'absolute', inset: 0, opacity, transition: 'opacity 0.6s ease-in-out', overflow: 'hidden', pointerEvents: 'none' }}>
-      <img src={slide.url} alt="" draggable={false}
+      <ThumbImg src={slide.url} thumb={useSmall} variant="hero" alt="" draggable={false}
         loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async"
         onLoad={e => { setNatural({ w: e.target.naturalWidth, h: e.target.naturalHeight }); if (onSettled) onSettled(); }}
         onError={() => { if (onSettled) onSettled(); }}
