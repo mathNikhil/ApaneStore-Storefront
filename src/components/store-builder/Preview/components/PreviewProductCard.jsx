@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import ThumbImg from './ThumbImg';
 import { isSlowNetwork } from '../../../../utils/network';
+import { useImageTicket } from '../../../../utils/imageQueue';
 import ReactDOM from 'react-dom';
 import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
 import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
@@ -12,6 +13,7 @@ const PreviewProductCard = ({
   zoomEnabled = true,
   autoSlide = false,
   priority = false,
+  cardIndex,
   brandFonts = { heading: 'Inter', body: 'Inter' },
   addToCartLabel = 'Add to Cart',
   autoOpen = false,
@@ -61,16 +63,35 @@ const PreviewProductCard = ({
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
   const markLoaded = (idx) => setLoaded(prev => (prev.has(idx) ? prev : new Set(prev).add(idx)));
+  // Photos load in on-screen order through a small queue (utils/imageQueue.js).
+  // A card asks for its turn once it is near the screen.
+  const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (inView) return undefined;
+    const el = slotRef.current;
+    if (!el) return undefined;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some(e => e.isIntersecting)) { setInView(true); io.disconnect(); }
+    }, { rootMargin: '300px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [inView]);
+  const rank = typeof cardIndex === 'number' ? cardIndex : 500;
+  const first = useImageTicket(rank, inView && images.length > 0);
+  const second = useImageTicket(1000 + rank, inView && !slowNet && images.length > 1 && loaded.size > 0);
+  // Hand each turn back as soon as that photo has arrived (or failed).
+  useEffect(() => { if (loaded.size > 0) first.release(); }, [loaded]);
+  useEffect(() => { if (loaded.size > 1) second.release(); }, [loaded]);
   useEffect(() => {
     setReached(prev => {
       const want = [activeImageIndex];
-      if (images.length > 1 && !slowNet && loaded.has(activeImageIndex)) want.push((activeImageIndex + 1) % images.length);
+      if (images.length > 1 && !slowNet && second.granted && loaded.has(activeImageIndex)) want.push((activeImageIndex + 1) % images.length);
       if (want.every(i => prev.has(i))) return prev;
       const n = new Set(prev);
       want.forEach(i => n.add(i));
       return n;
     });
-  }, [activeImageIndex, loaded, images.length]);
+  }, [activeImageIndex, loaded, images.length, second.granted]);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
   const cardRef = useRef(null);
   const [highlight, setHighlight] = useState(false);
@@ -454,7 +475,7 @@ const PreviewProductCard = ({
         <div ref={slotRef} className="aspect-square relative overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
           {images.length > 0 ? (
             <>
-              {images.map((img, idx) => slotW !== null && reached.has(idx) && (
+              {images.map((img, idx) => slotW !== null && first.granted && reached.has(idx) && (
                 <ThumbImg key={img.id || idx} src={typeof img === 'string' ? img : img?.url} thumb={wantThumb} alt={product.name}
                   loading={priority && idx === 0 ? "eager" : "lazy"} fetchPriority={priority && idx === 0 ? "high" : undefined} decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
                   className="absolute inset-0 w-full h-full object-contain transition-opacity duration-700"
@@ -610,7 +631,7 @@ const PreviewProductCard = ({
         )}
         {images.length > 0 ? (
           <>
-            {images.map((img, idx) => slotW !== null && reached.has(idx) && (
+            {images.map((img, idx) => slotW !== null && first.granted && reached.has(idx) && (
               <ThumbImg key={img.id || idx} src={typeof img === 'string' ? img : img?.url} thumb={wantThumb} alt={product.name}
                 loading={priority && idx === 0 ? "eager" : "lazy"} fetchPriority={priority && idx === 0 ? "high" : undefined} decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
                 className="absolute inset-0 w-full h-full object-contain transition-opacity duration-700"

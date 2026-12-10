@@ -3,6 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Fonts: connect early, load without blocking the first paint -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" media="print" onload="this.media='all';window.__iconFont&&window.__iconFont()" onerror="window.__iconFont&&window.__iconFont(1)">
+    <noscript>
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block">
+      <style>html .material-symbols-outlined{visibility:visible!important}</style>
+    </noscript>
+    <!-- Icons are words in the font file (shopping_cart ...). Until the font is
+         there they would show as plain text, so hide them and keep their size. -->
+    <style>
+      html:not(.icons-ready) .material-symbols-outlined{display:inline-block;visibility:hidden;width:1em;height:1em;overflow:hidden;white-space:nowrap}
+    </style>
+    <script>
+      (function () {
+        var d = document, h = d.documentElement, done = false;
+        function ready() { if (done) return; done = true; h.classList.add('icons-ready'); }
+        setTimeout(ready, 8000); // never leave icons hidden for good
+        window.__iconFont = function (failed) {
+          if (failed || !d.fonts || !d.fonts.load) return ready();
+          d.fonts.load('24px "Material Symbols Outlined"', 'home').then(ready, ready);
+        };
+      })();
+    </script>
     <title>Shop Online - Powered by AapnaEstore</title>
     <meta name="description" content="Discover and shop from local Indian businesses online. Powered by AapnaEstore.">
     <meta property="og:title" content="Shop Online - Powered by AapnaEstore">

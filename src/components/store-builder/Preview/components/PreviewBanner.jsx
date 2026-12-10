@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { isSlowNetwork } from '../../../../utils/network';
+import { bannerStart, bannerDone } from '../../../../utils/imageQueue';
 
 // Accepts either:
 //   image  — legacy single string (backward-compat)
@@ -41,6 +42,16 @@ const PreviewBanner = ({
   // shortly after, so it is ready before the auto-slide gets to it. Before,
   // every banner image was fetched up front.
   const [slowNet] = useState(isSlowNetwork);
+  // Tell the image queue the banner is the first thing to arrive, so product
+  // photos wait (at most 3.5s) until its first slide is in.
+  const bannerSettled = useRef(true);
+  const settleBanner = () => { if (!bannerSettled.current) { bannerSettled.current = true; bannerDone(); } };
+  useEffect(() => {
+    if (allImages.length === 0) return undefined;
+    bannerSettled.current = false;
+    bannerStart();
+    return settleBanner;
+  }, []);
   const [mounted, setMounted] = useState(() => new Set([0]));
   useEffect(() => {
     setMounted(prev => (prev.has(activeIdx) ? prev : new Set(prev).add(activeIdx)));
@@ -117,6 +128,7 @@ const PreviewBanner = ({
           containerH={containerH}
           opacity={i === activeIdx ? 1 : 0}
           priority={i === 0}
+          onSettled={i === 0 ? settleBanner : undefined}
         />
       ))}
 
@@ -229,7 +241,7 @@ const PreviewBanner = ({
 
 // SlideImage: if crop coords saved, CSS-positions the image to show exactly that
 // region. Otherwise falls back to object-fit: cover. Original file is never touched.
-const SlideImage = ({ slide, containerH, opacity, priority = false }) => {
+const SlideImage = ({ slide, containerH, opacity, priority = false, onSettled }) => {
   const containerRef = useRef(null);
   const [containerW, setContainerW] = useState(0);
   const [containerActualH, setContainerActualH] = useState(containerH);
@@ -275,7 +287,8 @@ const SlideImage = ({ slide, containerH, opacity, priority = false }) => {
     <div ref={containerRef} style={{ position: 'absolute', inset: 0, opacity, transition: 'opacity 0.6s ease-in-out', overflow: 'hidden', pointerEvents: 'none' }}>
       <img src={slide.url} alt="" draggable={false}
         loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async"
-        onLoad={e => setNatural({ w: e.target.naturalWidth, h: e.target.naturalHeight })}
+        onLoad={e => { setNatural({ w: e.target.naturalWidth, h: e.target.naturalHeight }); if (onSettled) onSettled(); }}
+        onError={() => { if (onSettled) onSettled(); }}
         style={imgStyle} />
     </div>
   );

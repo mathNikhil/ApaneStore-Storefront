@@ -408,6 +408,7 @@ const PreviewHomeTab = ({
                 key={product.id}
                 product={product}
                 priority={cardIdx < 2}
+                cardIndex={cardIdx}
                 onAddToCart={onAddToCart}
                 brandColors={brand.colors}
                 brandFonts={brandFonts}
