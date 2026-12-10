@@ -7,10 +7,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" media="print" onload="this.media='all';window.__iconFont&&window.__iconFont()" onerror="window.__iconFont&&window.__iconFont(1)">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&icon_names=account_balance,account_circle,add,apps,arrow_back,arrow_forward,assignment_return,call,cancel,check,check_circle,chevron_left,chevron_right,close,cloud_off,content_copy,credit_card,delete,edit,error,event_note,expand_less,expand_more,favorite,gavel,gps_fixed,help,home,hourglass_top,image,info,inventory_2,keyboard_arrow_down,keyboard_arrow_left,keyboard_arrow_right,keyboard_arrow_up,local_shipping,location_on,lock,mail,menu,more_horiz,payments,person,person_off,phone,print,progress_activity,qr_code_2,qr_code_scanner,receipt_long,refresh,remove,schedule,search,search_off,share,shopping_cart,spa,star,store,storefront,support_agent,sync,task_alt,thumb_up,undo,upload,visibility,visibility_off,warning,zoom_in&display=block" media="print" onload="this.media='all';window.__iconFont&&window.__iconFont()" onerror="window.__iconFont&&window.__iconFont(1)">
     <noscript>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap">
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&icon_names=account_balance,account_circle,add,apps,arrow_back,arrow_forward,assignment_return,call,cancel,check,check_circle,chevron_left,chevron_right,close,cloud_off,content_copy,credit_card,delete,edit,error,event_note,expand_less,expand_more,favorite,gavel,gps_fixed,help,home,hourglass_top,image,info,inventory_2,keyboard_arrow_down,keyboard_arrow_left,keyboard_arrow_right,keyboard_arrow_up,local_shipping,location_on,lock,mail,menu,more_horiz,payments,person,person_off,phone,print,progress_activity,qr_code_2,qr_code_scanner,receipt_long,refresh,remove,schedule,search,search_off,share,shopping_cart,spa,star,store,storefront,support_agent,sync,task_alt,thumb_up,undo,upload,visibility,visibility_off,warning,zoom_in&display=block">
       <style>html .material-symbols-outlined{visibility:visible!important}</style>
     </noscript>
     <!-- Icons are words in the font file (shopping_cart ...). Until the font is
@@ -24,9 +24,39 @@
         function ready() { if (done) return; done = true; h.classList.add('icons-ready'); }
         setTimeout(ready, 8000); // never leave icons hidden for good
         window.__iconFont = function (failed) {
-          if (failed || !d.fonts || !d.fonts.load) return ready();
-          d.fonts.load('24px "Material Symbols Outlined"', 'home').then(ready, ready);
+          if (failed) { loadFull(); return ready(); } // trimmed font request was refused: use the full font
+          if (!d.fonts || !d.fonts.load) return ready();
+          d.fonts.load('24px "Material Symbols Outlined"', 'home').then(function () { ready(); watch(); }, ready);
         };
+
+        // The icon font only holds the icons this site uses. If an icon is ever
+        // missing, its name would show as a long word: spot that and load the
+        // full icon font instead, so no customer ever sees raw text.
+        var full = false;
+        function loadFull() {
+          if (full) return; full = true;
+          var l = d.createElement('link');
+          l.rel = 'stylesheet';
+          l.href = 'https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL@0..1&display=block';
+          d.head.appendChild(l);
+        }
+        function check() {
+          if (full) return;
+          var els = d.querySelectorAll('.material-symbols-outlined:not([data-ic])');
+          for (var i = 0; i < els.length; i++) {
+            var e = els[i], r = e.getBoundingClientRect();
+            if (!r.width) continue;
+            e.setAttribute('data-ic', '1');
+            var fs = parseFloat(getComputedStyle(e).fontSize) || 24;
+            if (r.width > fs * 1.8) { loadFull(); return; }
+          }
+        }
+        function watch() {
+          var t;
+          var run = function () { clearTimeout(t); t = setTimeout(check, 400); };
+          try { new MutationObserver(run).observe(d.body, { childList: true, subtree: true }); } catch (e) {}
+          run();
+        }
       })();
     </script>
     <title>Shop Online - Powered by AapnaEstore</title>
