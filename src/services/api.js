@@ -1,4 +1,4 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5002';
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5002';
 
 // Fetches a published store's config by subdomain. Public — no auth token,
 // since this is what real shoppers hit.

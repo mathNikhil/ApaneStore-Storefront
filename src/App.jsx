@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import StorefrontApp from './components/store-builder/Preview/StorefrontApp';
 import { publicStoreAPI } from './services/api';
 import { parseProductIdFromPath } from './utils/productSlug';
+import StaffCounter from './components/store-builder/Preview/StaffCounter';
 import { parseProfileSlug } from './utils/profilePages';
 
 const mapConfigToBuilderData = (config) => ({
@@ -41,6 +42,7 @@ function App() {
   const [store, setStore] = useState(null);
   const [stockMap, setStockMap] = useState({});
   const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [lookupKey, setLookupKey] = useState(null);
 
   const initialProductId = parseProductIdFromPath();
   const initialProfilePage = parseProfileSlug();
@@ -75,6 +77,7 @@ function App() {
     }
 
     if (!lookup) { setStatus('not-found'); return; }
+    setLookupKey(lookup);
 
     (async () => {
       try {
@@ -158,6 +161,10 @@ function App() {
         <p className="text-sm text-[#556067] max-w-sm">Check your connection and refresh.</p>
       </div>
     );
+  }
+
+  if (window.location.pathname === '/staff') {
+    return <StaffCounter storeId={store.id} subdomain={lookupKey} storeName={store.name || store.store_name} />;
   }
 
   const bookingConfig = store.config?.booking || {};

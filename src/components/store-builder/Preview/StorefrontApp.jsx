@@ -11,6 +11,7 @@ import { usePreviewData } from './hooks/usePreviewData';
 import { customerCartAPI } from '../../../services/api';
 import { DeviceFrameContext } from './DeviceFrameContext';
 import { ReviewsProvider } from './reviews/ReviewsContext';
+import { readStaffMarker, endStaffCustomer } from './StaffCounter';
 import QRScannerModal from './components/qr/QRScannerModal';
 import ScannedProductModal from './components/qr/ScannedProductModal';
 
@@ -497,6 +498,17 @@ const StorefrontApp = ({
     >
       <ReviewsProvider value={reviewsValue}>
       <DeviceFrameContext.Provider value={rootNode}>
+        {(() => {
+          const sm = customerToken ? readStaffMarker(storeId) : null;
+          if (!sm || !sm.customerName) return null;
+          return (
+            <div style={{ background: '#1a1a2e', color: '#fff', padding: '8px 12px', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span>Order for <b>{sm.customerName}</b>{sm.outletName ? ` · ${sm.outletName}` : ''} · taken by {sm.staffName}</span>
+              <button onClick={() => { endStaffCustomer(storeId); window.location.href = '/staff' + window.location.search; }}
+                style={{ background: '#fff', color: '#1a1a2e', border: 'none', borderRadius: 6, padding: '4px 10px', fontWeight: 700, cursor: 'pointer' }}>Next customer</button>
+            </div>
+          );
+        })()}
         <div ref={headerRef} className="sticky top-0 z-40">
           <PreviewHeader
             brand={storeData.brand || {}}
