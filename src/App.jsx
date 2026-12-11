@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import StorefrontApp from './components/store-builder/Preview/StorefrontApp';
-import { publicStoreAPI } from './services/api';
+import { publicStoreAPI, API_BASE_URL } from './services/api';
 import { parseProductIdFromPath } from './utils/productSlug';
 import StaffCounter from './components/store-builder/Preview/StaffCounter';
 import { parseProfileSlug } from './utils/profilePages';
@@ -43,6 +43,14 @@ function App() {
   const [stockMap, setStockMap] = useState({});
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [lookupKey, setLookupKey] = useState(null);
+  const [staffLogin, setStaffLogin] = useState(false);
+  useEffect(() => {
+    if (!lookupKey) return;
+    fetch(`${API_BASE_URL}/api/store-admin/staff-login-options?subdomain=${encodeURIComponent(lookupKey)}`)
+      .then(r => r.json())
+      .then(d => setStaffLogin(!!(d.data && d.data.companyLogin)))
+      .catch(() => setStaffLogin(false));
+  }, [lookupKey]);
 
   const initialProductId = parseProductIdFromPath();
   const initialProfilePage = parseProfileSlug();
@@ -186,6 +194,7 @@ function App() {
       className="min-h-screen"
       style={{ minHeight: '100vh', backgroundColor: builderData.brand.colors.background }}
       initialProductId={initialProductId}
+      staffLogin={staffLogin}
       initialProfilePage={initialProfilePage}
       stockMap={stockMap}
     />

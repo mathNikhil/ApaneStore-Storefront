@@ -16,6 +16,7 @@ import QRScannerModal from './components/qr/QRScannerModal';
 import ScannedProductModal from './components/qr/ScannedProductModal';
 
 const StorefrontApp = ({
+  staffLogin = false,
   builderData,
   stockMap = {},
   storeId,
@@ -372,6 +373,7 @@ const StorefrontApp = ({
     if (AUTH_REQUIRED_TABS.includes(activeTab) && !customer) {
       return (
         <PreviewCustomerAuth
+          showStaffLink={staffLogin}
           brand={storeData.brand}
           storeId={storeId}
           onAuthenticated={handleAuthenticated}
@@ -397,6 +399,7 @@ const StorefrontApp = ({
       case 'cart':
         return checkoutNeedsAuth ? (
           <PreviewCustomerAuth
+          showStaffLink={staffLogin}
             brand={storeData.brand}
             storeId={storeId}
             onAuthenticated={handleAuthenticated}
@@ -436,6 +439,7 @@ const StorefrontApp = ({
         if (checkoutNeedsAuth && !customer) {
           return (
             <PreviewCustomerAuth
+          showStaffLink={staffLogin}
               brand={storeData.brand}
               storeId={storeId}
               onAuthenticated={(data, token) => { 

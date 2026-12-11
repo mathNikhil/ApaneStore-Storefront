@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 
 const API_BASE = 'https://api.aapnaestore.com';
 
-const PreviewCustomerAuth = ({ brand, storeId, onAuthenticated, onCancel }) => {
+const PreviewCustomerAuth = ({ brand, storeId, onAuthenticated, onCancel, showStaffLink = false }) => {
   const primaryColor = brand?.colors?.primary || '#25D366';
   const buttonLabel = brand?.colors?.buttonLabel || '#005523';
   const storeName = brand?.brandName || brand?.name || 'this store';
@@ -160,6 +160,12 @@ const PreviewCustomerAuth = ({ brand, storeId, onAuthenticated, onCancel }) => {
               </button>
             </form>
           </>
+        )}
+        {showStaffLink && (
+          <p style={{ textAlign: 'center', fontSize: 13, color: '#556067', marginTop: 18 }}>
+            Store staff?{' '}
+            <a href={'/staff' + window.location.search} style={{ color: primaryColor, fontWeight: 700 }}>Staff sign in</a>
+          </p>
         )}
       </div>
     </div>
