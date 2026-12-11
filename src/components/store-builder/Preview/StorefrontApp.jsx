@@ -8,7 +8,7 @@ import PreviewCartTab from './tabs/PreviewCartTab';
 import PreviewOrdersTab from './tabs/PreviewOrdersTab';
 import PreviewProfileTab from './tabs/PreviewProfileTab';
 import { usePreviewData } from './hooks/usePreviewData';
-import { customerCartAPI } from '../../../services/api';
+import { customerCartAPI, API_BASE_URL } from '../../../services/api';
 import { DeviceFrameContext } from './DeviceFrameContext';
 import { ReviewsProvider } from './reviews/ReviewsContext';
 import { readStaffMarker, endStaffCustomer } from './StaffCounter';
@@ -507,9 +507,11 @@ const StorefrontApp = ({
           if (!sm || !sm.customerName) return null;
           return (
             <div style={{ background: '#1a1a2e', color: '#fff', padding: '8px 12px', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span>Order for <b>{sm.customerName}</b>{sm.outletName ? ` · ${sm.outletName}` : ''} · taken by {sm.staffName}</span>
-              <button onClick={() => { endStaffCustomer(storeId); window.location.href = '/staff' + window.location.search; }}
+              <span>Counter order{sm.outletName ? ` · ${sm.outletName}` : ''} · taken by <b>{sm.staffName}</b></span>
+              <button onClick={async () => { try { await fetch(`${API_BASE_URL}/api/store/${storeId}/staff-orders/next-customer`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sm.staffToken}` }, body: '{}' }); } catch (e) { /* reload anyway */ } window.location.href = '/' + window.location.search; }}
                 style={{ background: '#fff', color: '#1a1a2e', border: 'none', borderRadius: 6, padding: '4px 10px', fontWeight: 700, cursor: 'pointer' }}>Next customer</button>
+              <button onClick={() => { try { localStorage.removeItem(`staff_counter_${storeId}`); } catch (e) { /* ignore */ } endStaffCustomer(storeId); window.location.href = '/staff' + window.location.search; }}
+                style={{ background: 'transparent', color: '#fff', border: '1px solid #fff', borderRadius: 6, padding: '4px 10px', fontWeight: 600, cursor: 'pointer' }}>Staff sign out</button>
             </div>
           );
         })()}

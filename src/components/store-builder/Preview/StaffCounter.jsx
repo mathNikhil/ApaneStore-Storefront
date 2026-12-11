@@ -3,7 +3,7 @@ import { API_BASE_URL } from '../../../services/api';
 
 // Staff counter mode: /staff
 // A staff member signs in with the company email + password the owner set,
-// then types the customer's name and mobile to start an order for them.
+// then goes straight to the store. Customer name and mobile are typed on the cart page.
 // The server locks the order to the staff member's outlet; nothing here can change that.
 
 const staffKey = (storeId) => `staff_counter_${storeId}`;
@@ -31,8 +31,6 @@ const StaffCounter = ({ storeId, subdomain, storeName }) => {
   const [marker, setMarker] = useState(() => readStaffMarker(storeId));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [mobile, setMobile] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [enabled, setEnabled] = useState(null); // null = checking
@@ -60,32 +58,37 @@ const StaffCounter = ({ storeId, subdomain, storeName }) => {
       const m = { staffToken: d.data.token, staffName: d.data.staffName, outletName: d.data.outletName || null, customerName: null };
       localStorage.setItem(staffKey(storeId), JSON.stringify(m));
       setMarker(m); setPassword('');
+      await startOrder(m);
     } catch { setError('Network error. Try again.'); }
     finally { setBusy(false); }
   };
 
-  const startOrder = async (e) => {
-    e.preventDefault();
+  // No customer screen: after sign-in the staff member goes straight to the store.
+  // The customer's name and mobile are typed on the cart page like any other order.
+  const startOrder = async (m = marker) => {
     setError('');
-    if (!name.trim()) { setError('Enter the customer name'); return; }
-    if (!/^(\+?91)?[6-9]\d{9}$/.test(mobile.replace(/[\s-]/g, ''))) { setError('Enter a valid 10 digit mobile number'); return; }
     setBusy(true);
     try {
       const r = await fetch(`${API_BASE_URL}/api/store/${storeId}/staff-orders/customer-session`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${marker.staffToken}` },
-        body: JSON.stringify({ name: name.trim(), mobile: mobile.replace(/[\s-]/g, '') }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${m.staffToken}` },
+        body: JSON.stringify({}),
       });
       const d = await r.json().catch(() => ({}));
       if (r.status === 401) { signOut(); setError('Your session ended. Sign in again.'); return; }
-      if (!r.ok || !d.success) { setError(d.error || 'Could not start the order'); return; }
+      if (!r.ok || !d.success) { setError(d.error || 'Could not start the order'); setBusy(false); return; }
       const { token, customer } = d.data || d;
       localStorage.setItem(sessionKey(storeId), JSON.stringify({ customer, token, loginTime: Date.now() }));
-      localStorage.setItem(staffKey(storeId), JSON.stringify({ ...marker, customerName: customer?.name || name.trim() }));
+      localStorage.setItem(staffKey(storeId), JSON.stringify({ ...m, customerName: 'Counter order' }));
       window.location.href = '/' + window.location.search;
-    } catch { setError('Network error. Try again.'); }
-    finally { setBusy(false); }
+    } catch { setError('Network error. Try again.'); setBusy(false); }
   };
+
+  // Already signed in as staff and opened /staff again: go straight in
+  useEffect(() => {
+    if (marker && marker.staffToken) startOrder(marker);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const signOut = () => {
     try { localStorage.removeItem(staffKey(storeId)); endStaffCustomer(storeId); } catch { /* ignore */ }
@@ -111,16 +114,14 @@ const StaffCounter = ({ storeId, subdomain, storeName }) => {
             <button style={btn} disabled={busy || !email || !password}>{busy ? 'Signing in...' : 'Sign in'}</button>
           </form>
         ) : (
-          <form onSubmit={startOrder}>
+          <div>
             <p style={{ color: '#667', fontSize: 13, margin: '0 0 16px' }}>
               {marker.staffName}{marker.outletName ? ` · ${marker.outletName}` : ''}
             </p>
             {error && <div style={err}>{error}</div>}
-            <input style={inp} placeholder="Customer name" value={name} onChange={e => setName(e.target.value)} />
-            <input style={inp} inputMode="numeric" placeholder="Customer mobile (10 digits)" value={mobile} onChange={e => setMobile(e.target.value)} />
-            <button style={btn} disabled={busy}>{busy ? 'Starting...' : 'Start order'}</button>
+            <p style={{ color: '#667', fontSize: 14 }}>{busy ? 'Opening the store...' : 'Starting...'}</p>
             <button type="button" onClick={signOut} style={{ ...btn, background: '#eee', color: '#333', marginTop: 10 }}>Sign out</button>
-          </form>
+          </div>
         )}
       </div>
     </div>
