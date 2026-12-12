@@ -87,56 +87,79 @@ function App() {
     if (!lookup) { setStatus('not-found'); return; }
     setLookupKey(lookup);
 
+    // Speed: shell + catalog are fetched IN PARALLEL (catalog only needs `lookup`),
+    // and the last copy seen on this device is shown instantly while fresh data loads.
+    // Set USE_LOCAL_CACHE=false to turn the instant-show part off.
+    const USE_LOCAL_CACHE = true;
+    const CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+    const cacheKey = 'sfcache_v1_' + lookup;
+    const readCache = () => {
+      if (!USE_LOCAL_CACHE) return null;
+      try {
+        const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        if (c && c.shell && c.t && Date.now() - c.t < CACHE_MAX_AGE_MS) return c;
+      } catch (e) { /* ignore */ }
+      return null;
+    };
+    const writeCache = (shell, catalog) => {
+      if (!USE_LOCAL_CACHE) return;
+      try { localStorage.setItem(cacheKey, JSON.stringify({ t: Date.now(), shell, catalog })); } catch (e) { /* quota/private mode */ }
+    };
+    const merge = (shell, catalog) => {
+      const colors = shell.config?.brand?.brandColors || {};
+      document.documentElement.style.setProperty('--store-primary', colors.primary || '#25D366');
+      document.documentElement.style.setProperty('--store-secondary', colors.secondary || '#E0E3E6');
+      if (!catalog) return shell;
+      const { products, categories } = catalog;
+      return {
+        ...shell,
+        config: {
+          ...shell.config,
+          products: products ? { ...shell.config?.products, ...products } : shell.config?.products,
+          categories: categories || shell.config?.categories || [],
+        },
+      };
+    };
+
+    let cancelled = false;
+    const cached = readCache();
+    let showedCache = false;
+    if (cached && cached.catalog) {
+      setStore(merge(cached.shell, cached.catalog));
+      setStockMap(cached.catalog.stockMap || {});
+      setCatalogLoaded(true);
+      setStatus('ready');
+      showedCache = true;
+    }
+
+    const shellP = publicStoreAPI.getBySubdomain(lookup);
+    const catalogP = publicStoreAPI.getCatalog(lookup).catch(e => { console.warn('Catalog load failed:', e); return null; });
+
     (async () => {
       try {
-        // ── Step 1: Fast shell — brand/theme/config only, no products ──
-        const result = await publicStoreAPI.getBySubdomain(lookup);
+        const result = await shellP;
+        if (cancelled) return;
         if (!result.success || !result.data) {
+          if (showedCache) { try { localStorage.removeItem(cacheKey); } catch (e) { /* ignore */ } }
           setStatus('not-found');
           return;
         }
-
-        const colors = result.data.config?.brand?.brandColors || {};
-        const primary = colors.primary || '#25D366';
-        const secondary = colors.secondary || '#E0E3E6';
-        document.documentElement.style.setProperty('--store-primary', primary);
-        document.documentElement.style.setProperty('--store-secondary', secondary);
-        setStore(result.data);
-        // Don't render yet — wait for catalog so components don't crash
-        // on missing products.banner etc. Catalog is fast (~same server).
-
-        // ── Step 2: Catalog — products, categories, stockMap ──
-        publicStoreAPI.getCatalog(lookup)
-          .then(catalogResult => {
-            if (catalogResult.success && catalogResult.data) {
-              const { products, categories, stockMap: map } = catalogResult.data;
-              setStore(prev => ({
-                ...prev,
-                config: {
-                  ...prev.config,
-                  // Merge catalog products (has items) over shell products (no items)
-                  products: products
-                    ? { ...prev.config?.products, ...products }
-                    : prev.config?.products,
-                  categories: categories || prev.config?.categories || [],
-                },
-              }));
-              setStockMap(map || {});
-            }
-            setCatalogLoaded(true);
-            setStatus('ready'); // ← render only after both responses
-          })
-          .catch(e => {
-            console.warn('Catalog load failed:', e);
-            setCatalogLoaded(true);
-            setStatus('ready'); // still render shell if catalog fails
-          });
-
+        const catalogResult = await catalogP;
+        if (cancelled) return;
+        const catalog = catalogResult && catalogResult.success && catalogResult.data ? catalogResult.data : null;
+        setStore(merge(result.data, catalog));
+        if (catalog) {
+          setStockMap(catalog.stockMap || {});
+          writeCache(result.data, catalog);
+        }
+        setCatalogLoaded(true);
+        setStatus('ready');
       } catch (e) {
         console.error('Failed to load store:', e);
-        setStatus('error');
+        if (!cancelled && !showedCache) setStatus('error');
       }
     })();
+    return () => { cancelled = true; };
   }, []);
 
   if (status === 'loading') {
