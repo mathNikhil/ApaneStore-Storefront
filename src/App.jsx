@@ -1,3 +1,4 @@
+import { getCapabilities } from './utils/storeTypes';
 import React, { useState, useEffect } from 'react';
 import StorefrontApp from './components/store-builder/Preview/StorefrontApp';
 import { publicStoreAPI, API_BASE_URL } from './services/api';
@@ -206,6 +207,7 @@ function App() {
   const builderData = {
     ...mapConfigToBuilderData(store.config),
     storeType: inferredStoreType,
+    capabilities: store.capabilities || getCapabilities(inferredStoreType),
     booking: bookingConfig,
   };
 
