@@ -1,0 +1,24 @@
+import { API_BASE_URL } from '../services/api';
+
+async function call(storeId, path, token, method = 'GET', body) {
+  const res = await fetch(`${API_BASE_URL}/api/store/${storeId}/rentals${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let json = null;
+  try { json = await res.json(); } catch (_) { /* not json */ }
+  if (!res.ok || !json || json.success === false) {
+    const e = new Error((json && json.error) || 'Something went wrong. Please try again.');
+    e.code = json && json.code; e.status = res.status;
+    throw e;
+  }
+  return json.data;
+}
+
+export const rentalApi = {
+  quote: (storeId, token, p) => call(storeId, '/quote', token, 'POST', p),
+  create: (storeId, token, p) => call(storeId, '', token, 'POST', p),
+  mine: (storeId, token) => call(storeId, '/mine', token),
+  withdraw: (storeId, token, id) => call(storeId, `/mine/${id}/withdraw`, token, 'POST', {}),
+};

@@ -5,6 +5,8 @@ import { availablePages, parseProfileSlug, profilePagePath } from '../../../util
 import PreviewCustomerAuth from './PreviewCustomerAuth';
 import PreviewHomeTab from './tabs/PreviewHomeTab';
 import PreviewCartTab from './tabs/PreviewCartTab';
+import { RentalContext } from '../../../rental/RentalContext';
+import MyRentals from '../../../rental/MyRentals';
 import PreviewOrdersTab from './tabs/PreviewOrdersTab';
 import PreviewProfileTab from './tabs/PreviewProfileTab';
 import { usePreviewData } from './hooks/usePreviewData';
@@ -424,6 +426,8 @@ const StorefrontApp = ({
         );
       case 'orders':
         return (
+          <>
+          {rentalCtxValue && <div className="px-4 pt-4"><MyRentals ctx={rentalCtxValue} /></div>}
           <PreviewOrdersTab
             data={storeData}
             cancelOrder={cancelOrder}
@@ -434,6 +438,7 @@ const StorefrontApp = ({
             storeType={storeData.storeType || 'product'}
             ordersTabName={storeData.cart?.ordersTabName || ''}
           />
+          </>
         );
       case 'profile':
         if (checkoutNeedsAuth && !customer) {
@@ -486,7 +491,13 @@ const StorefrontApp = ({
     }
   };
 
+  // Rental: only in the live storefront of a rental store whose tenant switched rentals on.
+  const rentalCtxValue = (builderData?.capabilities?.rent && builderData?.rental?.enabled === true && storeId)
+    ? { enabled: true, storeId, customerToken, settings: builderData.rental, requireLogin: () => setActiveTab('profile') }
+    : null;
+
   return (
+    <RentalContext.Provider value={rentalCtxValue}>
     <div
       ref={rootRef}
       className={`store-root flex flex-col relative ${className}`}
@@ -590,6 +601,7 @@ const StorefrontApp = ({
         </div>
       )}
     </div>
+    </RentalContext.Provider>
   );
 };
 

@@ -5,6 +5,8 @@ import { useImageTicket } from '../../../../utils/imageQueue';
 import ReactDOM from 'react-dom';
 import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
 import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
+import { useRental, rentalInfo } from '../../../../rental/RentalContext';
+import RentalBooking from '../../../../rental/RentalBooking';
 
 const PreviewProductCard = ({
   product,
@@ -25,6 +27,21 @@ const PreviewProductCard = ({
   const [selectedVariation, setSelectedVariation] = useState(product.variations?.[0] || null);
   const [selectedSize, setSelectedSize] = useState(product.variations?.[0]?.sizes?.[0] || null);
   const [quantity, setQuantity] = useState(1);
+
+  // Rental: only active inside a live rental store, for products set to Rent or Rent and sell.
+  const rentalCtx = useRental();
+  const rent = rentalInfo(product, rentalCtx);
+  const [rentOpen, setRentOpen] = useState(false);
+  const rentModal = rentOpen && rent.canRent && (
+    <RentalBooking product={product} ctx={rentalCtx} primaryColor={brandColors?.primary} onClose={() => setRentOpen(false)} />
+  );
+  const rentButton = rent.canRent && (
+    <button type="button" onClick={(e) => { e.stopPropagation(); setRentOpen(true); }}
+      className="w-full mt-2 py-2 rounded-lg font-semibold text-sm border-2 transition-opacity hover:opacity-90"
+      style={{ borderColor: brandColors?.primary || '#006d2f', color: brandColors?.primary || '#006d2f', background: '#fff' }}>
+      {rent.rentOnly ? 'Rent this' : 'Rent instead'}
+    </button>
+  );
 
   // Stock helpers
   const getSizeStock = (sizeId) => {
@@ -291,8 +308,10 @@ const PreviewProductCard = ({
               <h3 className="font-semibold text-base" style={{ color: fontColor, fontFamily: headingFont }}>{product.name}</h3>
               {product.description && <p className="text-xs mt-1" style={{ color: fontBodyColor, fontFamily: bodyFont }}>{product.description}</p>}
               <div className="mt-3 flex items-center gap-2">
-                <span className="text-xl font-bold" style={{ color: primaryColor }}>₹{selectedPrice.toFixed(2)}</span>
-                {discount > 0 && (
+                {rent.rentOnly
+                  ? <span className="text-xl font-bold" style={{ color: primaryColor }}>{rent.fromLabel}</span>
+                  : <span className="text-xl font-bold" style={{ color: primaryColor }}>₹{selectedPrice.toFixed(2)}</span>}
+                {discount > 0 && !rent.rentOnly && (
                   <>
                     <span className="text-sm line-through opacity-60" style={{ color: fontBodyColor }}>₹{selectedOriginalPrice.toFixed(2)}</span>
                     <span className="text-xs font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}>{Math.round(discount)}% OFF</span>
@@ -338,11 +357,13 @@ const PreviewProductCard = ({
                 </div>
               )}
             </div>
-            <button onClick={handleAddToCartFromModal} disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
+            {rent.canRent && !rent.rentOnly && rent.fromLabel && <p className="text-xs mt-2" style={{ color: fontBodyColor }}>Or rent it: {rent.fromLabel}</p>}
+            {!rent.rentOnly && <button onClick={handleAddToCartFromModal} disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
               className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ backgroundColor: isSizeOutOfStock(selectedSize?.id) ? '#e5e7eb' : buttonColor, color: isSizeOutOfStock(selectedSize?.id) ? '#9ca3af' : buttonLabelColor }}>
               {isSizeOutOfStock(selectedSize?.id) ? 'Out of Stock' : addToCartLabel}
-            </button>
+            </button>}
+            {rentButton}
           </div>
         </div>
         <ProductReviews productId={product.id} />
@@ -471,6 +492,7 @@ const PreviewProductCard = ({
       <div ref={cardRef} className="rounded-lg border overflow-hidden flex flex-col" style={{ backgroundColor: brandColors.background || '#FFFFFF', scrollMarginTop: 80, transition: 'box-shadow .3s', boxShadow: highlight ? `0 0 0 3px ${brandColors.primary || '#25D366'}` : undefined }}>
         {couponModal}
         {quickViewModal}
+        {rentModal}
         {/* Image */}
         <div ref={slotRef} className="aspect-square relative overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
           {images.length > 0 ? (
@@ -596,21 +618,24 @@ const PreviewProductCard = ({
                 style={{ borderColor: primaryColor, color: primaryColor }}>+</button>
             </div>
             <div className="text-right">
-              <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(0)}</span>
-              {discount > 0 && (
+              {rent.rentOnly
+                ? <span className="text-base font-bold" style={{ color: primaryColor }}>{rent.fromLabel}</span>
+                : <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(0)}</span>}
+              {discount > 0 && !rent.rentOnly && (
                 <span className="text-xs line-through ml-1 opacity-60" style={{ color: fontBodyColor }}>₹{cardOriginalPrice.toFixed(0)}</span>
               )}
             </div>
           </div>
 
           {/* Add to Cart button */}
-          <button onClick={isSizeOutOfStock(selectedSize?.id) ? undefined : handleAddToCart}
+          {!rent.rentOnly && <button onClick={isSizeOutOfStock(selectedSize?.id) ? undefined : handleAddToCart}
             disabled={isSizeOutOfStock(selectedSize?.id)}
             className="w-full py-2 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 flex items-center justify-center gap-1 disabled:opacity-60"
             style={{ backgroundColor: isSizeOutOfStock(selectedSize?.id) ? '#e5e7eb' : buttonColor, color: isSizeOutOfStock(selectedSize?.id) ? '#9ca3af' : buttonLabelColor, cursor: isSizeOutOfStock(selectedSize?.id) ? 'not-allowed' : 'pointer' }}>
             {!isSizeOutOfStock(selectedSize?.id) && <span className="material-symbols-outlined text-base">shopping_cart</span>}
             {isSizeOutOfStock(selectedSize?.id) ? 'Out of Stock' : `${addToCartLabel} (${quantity})`}
-          </button>
+          </button>}
+          {rentButton}
         </div>
       </div>
     );
@@ -658,12 +683,15 @@ const PreviewProductCard = ({
 
       {quickViewModal}
       {couponModal}
+      {rentModal}
 
       <div className="p-3 flex-1 flex flex-col">
         <h4 className="font-semibold text-sm line-clamp-2" style={{ color: fontColor, fontFamily: headingFont }}>{product.name}</h4>
         <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(2)}</span>
-          {discount > 0 && (
+          {rent.rentOnly
+            ? <span className="text-base font-bold" style={{ color: primaryColor }}>{rent.fromLabel}</span>
+            : <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(2)}</span>}
+          {discount > 0 && !rent.rentOnly && (
             <>
               <span className="text-xs line-through opacity-60" style={{ color: fontBodyColor }}>₹{cardOriginalPrice.toFixed(2)}</span>
               <span className="text-[10px] font-bold px-1 py-0.5 rounded whitespace-nowrap" style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}>{Math.round(discount)}% OFF</span>
@@ -688,12 +716,13 @@ const PreviewProductCard = ({
             )}
           </button>
         )}
-        <button onClick={isProductOutOfStock ? undefined : handleAddToCart}
+        {!rent.rentOnly && <button onClick={isProductOutOfStock ? undefined : handleAddToCart}
           disabled={isProductOutOfStock}
           className="w-full mt-auto pt-2 py-1.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
           style={{ backgroundColor: isProductOutOfStock ? '#e5e7eb' : buttonColor, color: isProductOutOfStock ? '#9ca3af' : buttonLabelColor, marginTop: '0.5rem', cursor: isProductOutOfStock ? 'not-allowed' : 'pointer' }}>
           {isProductOutOfStock ? 'Out of Stock' : hasMultipleOptions ? `${product.variations?.length > 1 ? product.variations.length : product.variations?.[0]?.sizes?.length || ''} Options Available` : addToCartLabel}
-        </button>
+        </button>}
+        {rentButton}
       </div>
     </div>
   );

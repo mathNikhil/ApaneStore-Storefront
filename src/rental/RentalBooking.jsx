@@ -1,0 +1,129 @@
+// Booking window for one product: pick start and end (date + time), see the price build up, send the request.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import ReactDOM from 'react-dom';
+import { rentalApi } from './rentalApi';
+
+const pad = (n) => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+// India Standard Time for version 1, whatever the phone's own zone is.
+const toIso = (date, time) => (date && time ? `${date}T${time}:00+05:30` : null);
+const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const fmt = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', onClose }) {
+  const [sd, setSd] = useState(today()); const [st, setSt] = useState('10:00');
+  const [ed, setEd] = useState(today()); const [et, setEt] = useState('18:00');
+  const [qty, setQty] = useState(1);
+  const [note, setNote] = useState('');
+  const [agree, setAgree] = useState(false);
+  const [quote, setQuote] = useState(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(null);
+  const seq = useRef(0);
+
+  const start = toIso(sd, st), end = toIso(ed, et);
+  const terms = ctx.settings && ctx.settings.terms;
+  const loggedIn = !!ctx.customerToken;
+
+  // Price follows the dates. The server does the maths; this only shows its answer.
+  useEffect(() => {
+    setErr('');
+    if (!loggedIn || !start || !end) { setQuote(null); return; }
+    const my = ++seq.current;
+    const t = setTimeout(async () => {
+      try {
+        const q = await rentalApi.quote(ctx.storeId, ctx.customerToken, { productId: product.id, start, end, quantity: qty });
+        if (my === seq.current) { setQuote(q); setErr(''); }
+      } catch (e) { if (my === seq.current) { setQuote(null); setErr(e.message); } }
+    }, 350);
+    return () => clearTimeout(t);
+  }, [start, end, qty, loggedIn]);
+
+  const canSend = loggedIn && quote && quote.available && (!terms || agree) && !busy;
+
+  const send = async () => {
+    setBusy(true); setErr('');
+    try {
+      const r = await rentalApi.create(ctx.storeId, ctx.customerToken, { productId: product.id, start, end, quantity: qty, note });
+      setDone(r);
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+
+  const field = 'w-full border border-gray-300 rounded-lg px-2 py-2 text-sm bg-white';
+  const body = (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', width: '100%', maxWidth: 480, maxHeight: '92vh', overflowY: 'auto', borderRadius: '16px 16px 0 0', padding: 16 }}>
+        <div className="flex items-start justify-between mb-3">
+          <div>
+            <p className="text-xs uppercase tracking-wider text-gray-500">Rent</p>
+            <h3 className="font-semibold text-base">{product.name}</h3>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-gray-500 px-2">×</button>
+        </div>
+
+        {done ? (
+          <div>
+            <div className="rounded-xl p-4 mb-3" style={{ background: `${primaryColor}12` }}>
+              <p className="font-semibold mb-1">Request sent</p>
+              <p className="text-sm text-gray-700">Booking {done.booking_no}. The store will confirm shortly. Nothing is charged until they confirm.</p>
+            </div>
+            <p className="text-sm text-gray-600 mb-3">{fmt(done.requested_start)} to {fmt(done.requested_end)}</p>
+            <button onClick={onClose} className="w-full py-2.5 rounded-lg font-semibold text-white" style={{ background: primaryColor }}>Done</button>
+          </div>
+        ) : !loggedIn ? (
+          <div>
+            <p className="text-sm text-gray-700 mb-3">Please log in to send a rental request.</p>
+            <button onClick={() => { onClose(); ctx.requireLogin && ctx.requireLogin(); }} className="w-full py-2.5 rounded-lg font-semibold text-white" style={{ background: primaryColor }}>Log in</button>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2 mb-2">
+              <div><label className="text-xs text-gray-500">Start date</label><input type="date" className={field} value={sd} min={today()} onChange={(e) => { setSd(e.target.value); if (e.target.value > ed) setEd(e.target.value); }} /></div>
+              <div><label className="text-xs text-gray-500">Start time</label><input type="time" className={field} value={st} onChange={(e) => setSt(e.target.value)} /></div>
+              <div><label className="text-xs text-gray-500">End date</label><input type="date" className={field} value={ed} min={sd} onChange={(e) => setEd(e.target.value)} /></div>
+              <div><label className="text-xs text-gray-500">End time</label><input type="time" className={field} value={et} onChange={(e) => setEt(e.target.value)} /></div>
+            </div>
+            <div className="flex items-center gap-2 mb-3">
+              <label className="text-xs text-gray-500">Quantity</label>
+              <button type="button" onClick={() => setQty(q => Math.max(1, q - 1))} className="w-7 h-7 rounded-full border border-gray-300">−</button>
+              <span className="w-6 text-center text-sm">{qty}</span>
+              <button type="button" onClick={() => setQty(q => Math.min(20, q + 1))} className="w-7 h-7 rounded-full border border-gray-300">+</button>
+              <span className="text-[11px] text-gray-400 ml-auto">Times are India time</span>
+            </div>
+
+            {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
+
+            {quote && (
+              <div className="rounded-xl border border-gray-200 p-3 mb-3 text-sm">
+                <p className="text-gray-600 mb-2">{quote.breakdownText}</p>
+                <div className="flex justify-between"><span>Rental</span><span>{money(quote.rentalAmount)}</span></div>
+                {quote.depositAmount > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{money(quote.depositAmount)}</span></div>}
+                {quote.advanceAmount > 0 && <div className="flex justify-between text-gray-500"><span>Advance included in rental</span><span>{money(quote.advanceAmount)}</span></div>}
+                <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Due when confirmed</span><span>{money(quote.totalDueAtBooking)}</span></div>
+                {quote.lateFeePerDay > 0 && <p className="text-xs text-gray-500 mt-2">Late return: {money(quote.lateFeePerDay)} per day after {quote.graceHours} hours.</p>}
+                {!quote.available && <p className="text-sm text-red-600 mt-2">Not available for these dates. Try different dates.</p>}
+              </div>
+            )}
+
+            <textarea rows={2} className={field + ' mb-3'} placeholder="Note for the store (optional)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+
+            {terms ? (
+              <label className="flex items-start gap-2 text-xs text-gray-600 mb-3">
+                <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5" />
+                <span>I accept the rental terms: <span className="text-gray-500">{terms}</span></span>
+              </label>
+            ) : null}
+
+            <button disabled={!canSend} onClick={send} className="w-full py-2.5 rounded-lg font-semibold text-white disabled:opacity-50" style={{ background: primaryColor }}>
+              {busy ? 'Sending…' : 'Send rental request'}
+            </button>
+            <p className="text-[11px] text-gray-400 mt-2 text-center">The store confirms your request. You pay only after they confirm.</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+  return ReactDOM.createPortal(body, document.body);
+}

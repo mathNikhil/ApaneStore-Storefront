@@ -208,6 +208,7 @@ function App() {
     ...mapConfigToBuilderData(store.config),
     storeType: inferredStoreType,
     capabilities: store.capabilities || getCapabilities(inferredStoreType),
+    rental: store.config?.rental || null,
     booking: bookingConfig,
   };
 

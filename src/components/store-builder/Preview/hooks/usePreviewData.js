@@ -64,6 +64,7 @@ const adaptProductForPreview = (builderProduct) => {
     discount: builderProduct.discount || 0,
     gstRate: builderProduct.gstRate ?? null,
     bulkPricing: builderProduct.bulkPricing || false,
+    rental: builderProduct.rental || undefined,
     isPreview: true
   };
 };
