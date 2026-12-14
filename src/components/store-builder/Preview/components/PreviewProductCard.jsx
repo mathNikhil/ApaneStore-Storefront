@@ -39,13 +39,13 @@ const PreviewProductCard = ({
   );
   // Buy | Rent: tapping either opens the product view on that side. A rent-only product just has Rent.
   const openQuick = () => setQuickViewOpen(true);
-  const openRentFromModal = () => { setQuickViewOpen(false); setRentOpen(true); };
+  const openRentFromModal = () => { setQuickViewOpen(false); if (rent.guest) { rentalCtx.requireLogin && rentalCtx.requireLogin(); } else setRentOpen(true); };
   const pri = brandColors?.primary || '#006d2f';
   const rentButton = rent.canRent && (rent.rentOnly ? (
     <button type="button" data-testid="rent-only-btn" onClick={(e) => { e.stopPropagation(); openQuick(); }}
       className="w-full mt-2 py-2 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
       style={{ background: brandColors?.button || pri, color: brandColors?.buttonLabel || '#fff' }}>
-      Rent
+      {rent.guest ? 'Log in to rent' : 'Rent'}
     </button>
   ) : (
     <div className="flex mt-2 rounded-lg overflow-hidden border-2" data-testid="buy-rent-split" style={{ borderColor: pri }}>
@@ -383,7 +383,7 @@ const PreviewProductCard = ({
             {rent.canRent && (rent.rentOnly ? (
               <button type="button" data-testid="modal-rent-only" onClick={openRentFromModal}
                 className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
-                style={{ backgroundColor: buttonColor, color: buttonLabelColor }}>Rent</button>
+                style={{ backgroundColor: buttonColor, color: buttonLabelColor }}>{rent.guest ? 'Log in to rent' : 'Rent'}</button>
             ) : (
               <div className="flex mt-4 rounded-lg overflow-hidden border-2" data-testid="modal-buy-rent-split" style={{ borderColor: primaryColor }}>
                 <button type="button" data-testid="modal-buy" onClick={handleAddToCartFromModal}
