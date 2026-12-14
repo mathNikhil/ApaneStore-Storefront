@@ -20,5 +20,8 @@ export const rentalApi = {
   quote: (storeId, token, p) => call(storeId, '/quote', token, 'POST', p),
   create: (storeId, token, p) => call(storeId, '', token, 'POST', p),
   mine: (storeId, token) => call(storeId, '/mine', token),
+  accept: (storeId, token, id) => call(storeId, `/mine/${id}/accept`, token, 'POST', {}),
+  requestReturn: (storeId, token, id, mode) => call(storeId, `/mine/${id}/return`, token, 'POST', { mode }),
+  handedToCourier: (storeId, token, id, tracking) => call(storeId, `/mine/${id}/handed-to-courier`, token, 'POST', { tracking }),
   withdraw: (storeId, token, id) => call(storeId, `/mine/${id}/withdraw`, token, 'POST', {}),
 };
