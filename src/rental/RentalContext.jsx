@@ -17,10 +17,5 @@ export function rentalInfo(product, ctx) {
   if (!has || (mode !== 'rent' && mode !== 'both')) return { canRent: false, rentOnly: false };
   const unit = num(rates.day) ? ['day', rates.day] : num(rates.hour) ? ['hour', rates.hour]
              : num(rates.week) ? ['week', rates.week] : ['month', rates.month];
-  // Rental prices and the Rent option are for logged-in customers only.
-  if (!ctx.customerToken) {
-    if (mode === 'both') return { canRent: false, rentOnly: false };
-    return { canRent: true, rentOnly: true, guest: true, fromLabel: 'Rental price after login' };
-  }
   return { canRent: true, rentOnly: mode === 'rent', fromLabel: `From ₹${num(unit[1])}/${unit[0]}` };
 }
