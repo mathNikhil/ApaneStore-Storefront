@@ -20,7 +20,7 @@ export function BuyRentTabs({ mode, onChange, color, fontColor }) {
   );
 }
 
-export default function RentDetails({ product, color, fontColor, bodyColor, buttonColor, buttonLabelColor, onBook, previewNote }) {
+export default function RentDetails({ product, color, fontColor, bodyColor, buttonColor, buttonLabelColor, onBook, previewNote, compact }) {
   const r = product.rental || {};
   const rates = r.rates || {};
   const rows = RATE_ROWS.filter(([k]) => Number(rates[k]) > 0);
@@ -43,7 +43,7 @@ export default function RentDetails({ product, color, fontColor, bodyColor, butt
       {Number(r.minHours) > 1 && <p className="mt-1 text-xs" style={{ color: bodyColor }}>Minimum rental {r.minHours} hours.</p>}
       <p className="mt-1 text-xs" style={{ color: bodyColor }}>You pay the cheapest mix of hours, days, weeks and months for the time you pick.</p>
 
-      {variations.length > 0 && (
+      {!compact && variations.length > 0 && (
         <div className="mt-3">
           <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: bodyColor }}>Available to rent</p>
           <div className="space-y-1">
@@ -60,7 +60,7 @@ export default function RentDetails({ product, color, fontColor, bodyColor, butt
         </div>
       )}
 
-      {onBook ? (
+      {compact ? null : onBook ? (
         <button type="button" data-testid="rent-book" onClick={onBook}
           className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
           style={{ backgroundColor: buttonColor || color, color: buttonLabelColor || '#fff' }}>

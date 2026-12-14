@@ -7,7 +7,6 @@ import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
 import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
 import { useRental, rentalInfo } from '../../../../rental/RentalContext';
 import RentalBooking from '../../../../rental/RentalBooking';
-import RentDetails, { BuyRentTabs } from '../../../../rental/RentDetails';
 
 const PreviewProductCard = ({
   product,
@@ -28,31 +27,32 @@ const PreviewProductCard = ({
   const [selectedVariation, setSelectedVariation] = useState(product.variations?.[0] || null);
   const [selectedSize, setSelectedSize] = useState(product.variations?.[0]?.sizes?.[0] || null);
   const [quantity, setQuantity] = useState(1);
+  // Renting needs the same choice as buying: which variant and which size.
+  const variantLabel = [selectedVariation && selectedVariation.name, selectedSize && (selectedSize.label || `${selectedSize.size || ''}${selectedSize.unit ? ' ' + selectedSize.unit : ''}`)].filter(Boolean).join(', ');
 
   // Rental: only active inside a live rental store, for products set to Rent or Rent and sell.
   const rentalCtx = useRental();
   const rent = rentalInfo(product, rentalCtx);
   const [rentOpen, setRentOpen] = useState(false);
   const rentModal = rentOpen && rent.canRent && (
-    <RentalBooking product={product} ctx={rentalCtx} primaryColor={brandColors?.primary} onClose={() => setRentOpen(false)} />
+    <RentalBooking product={product} ctx={rentalCtx} primaryColor={brandColors?.primary} variantLabel={variantLabel} onClose={() => setRentOpen(false)} />
   );
   // Buy | Rent: tapping either opens the product view on that side. A rent-only product just has Rent.
-  const [viewMode, setViewMode] = useState(rent.rentOnly ? 'rent' : 'buy');
-  const showRent = rent.canRent && (rent.rentOnly || viewMode === 'rent');
-  const openQuick = (m) => { setViewMode(m); setQuickViewOpen(true); };
+  const openQuick = () => setQuickViewOpen(true);
+  const openRentFromModal = () => { setQuickViewOpen(false); setRentOpen(true); };
   const pri = brandColors?.primary || '#006d2f';
   const rentButton = rent.canRent && (rent.rentOnly ? (
-    <button type="button" data-testid="rent-only-btn" onClick={(e) => { e.stopPropagation(); openQuick('rent'); }}
+    <button type="button" data-testid="rent-only-btn" onClick={(e) => { e.stopPropagation(); openQuick(); }}
       className="w-full mt-2 py-2 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
       style={{ background: brandColors?.button || pri, color: brandColors?.buttonLabel || '#fff' }}>
       Rent
     </button>
   ) : (
     <div className="flex mt-2 rounded-lg overflow-hidden border-2" data-testid="buy-rent-split" style={{ borderColor: pri }}>
-      <button type="button" data-testid="split-buy" onClick={(e) => { e.stopPropagation(); openQuick('buy'); }}
+      <button type="button" data-testid="split-buy" onClick={(e) => { e.stopPropagation(); openQuick(); }}
         className="flex-1 py-2 font-semibold text-sm transition-opacity hover:opacity-90"
         style={{ background: brandColors?.button || pri, color: brandColors?.buttonLabel || '#fff' }}>Buy</button>
-      <button type="button" data-testid="split-rent" onClick={(e) => { e.stopPropagation(); openQuick('rent'); }}
+      <button type="button" data-testid="split-rent" onClick={(e) => { e.stopPropagation(); openQuick(); }}
         className="flex-1 py-2 font-semibold text-sm transition-opacity hover:opacity-90"
         style={{ background: '#fff', color: pri }}>Rent</button>
     </div>
@@ -207,7 +207,7 @@ const PreviewProductCard = ({
   const goToImage = (idx) => setActiveImageIndex((idx + images.length) % images.length);
 
   const handleCardImageClick = () => {
-    if (zoomEnabled) openQuick(rent.rentOnly ? 'rent' : 'buy');
+    if (zoomEnabled) openQuick();
   };
 
   const handleAddToCart = () => {
@@ -322,11 +322,7 @@ const PreviewProductCard = ({
             <div>
               <h3 className="font-semibold text-base" style={{ color: fontColor, fontFamily: headingFont }}>{product.name}</h3>
               {product.description && <p className="text-xs mt-1" style={{ color: fontBodyColor, fontFamily: bodyFont }}>{product.description}</p>}
-              {rent.canRent && !rent.rentOnly && <BuyRentTabs mode={viewMode} onChange={setViewMode} color={primaryColor} fontColor={fontColor} />}
-              {showRent && <RentDetails product={product} color={primaryColor} fontColor={fontColor} bodyColor={fontBodyColor}
-                buttonColor={buttonColor} buttonLabelColor={buttonLabelColor}
-                onBook={() => { setQuickViewOpen(false); setRentOpen(true); }} />}
-              {!showRent && <>
+              <>
               <div className="mt-3 flex items-center gap-2">
                 {rent.rentOnly
                   ? <span className="text-xl font-bold" style={{ color: primaryColor }}>{rent.fromLabel}</span>
@@ -376,13 +372,31 @@ const PreviewProductCard = ({
                   </div>
                 </div>
               )}
-              </>}
+              {rent.canRent && !rent.rentOnly && rent.fromLabel && <p className="text-xs mt-3" data-testid="modal-rent-hint" style={{ color: fontBodyColor }}>Rent: {rent.fromLabel}</p>}
+              </>
             </div>
-            {!showRent && <button onClick={handleAddToCartFromModal} disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
+            {!rent.canRent && <button onClick={handleAddToCartFromModal} disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
               className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ backgroundColor: isSizeOutOfStock(selectedSize?.id) ? '#e5e7eb' : buttonColor, color: isSizeOutOfStock(selectedSize?.id) ? '#9ca3af' : buttonLabelColor }}>
               {isSizeOutOfStock(selectedSize?.id) ? 'Out of Stock' : addToCartLabel}
             </button>}
+            {rent.canRent && (rent.rentOnly ? (
+              <button type="button" data-testid="modal-rent-only" onClick={openRentFromModal}
+                className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
+                style={{ backgroundColor: buttonColor, color: buttonLabelColor }}>Rent</button>
+            ) : (
+              <div className="flex mt-4 rounded-lg overflow-hidden border-2" data-testid="modal-buy-rent-split" style={{ borderColor: primaryColor }}>
+                <button type="button" data-testid="modal-buy" onClick={handleAddToCartFromModal}
+                  disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
+                  className="flex-1 py-2.5 font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+                  style={{ backgroundColor: isSizeOutOfStock(selectedSize?.id) ? '#e5e7eb' : buttonColor, color: isSizeOutOfStock(selectedSize?.id) ? '#9ca3af' : buttonLabelColor }}>
+                  {isSizeOutOfStock(selectedSize?.id) ? 'Out of Stock' : 'Buy'}
+                </button>
+                <button type="button" data-testid="modal-rent" onClick={openRentFromModal}
+                  className="flex-1 py-2.5 font-semibold text-sm transition-opacity hover:opacity-90"
+                  style={{ backgroundColor: '#fff', color: primaryColor }}>Rent</button>
+              </div>
+            ))}
           </div>
         </div>
         <ProductReviews productId={product.id} />

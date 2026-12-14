@@ -2,6 +2,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { rentalApi } from './rentalApi';
+import RentDetails from './RentDetails';
 
 const pad = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -10,7 +11,7 @@ const toIso = (date, time) => (date && time ? `${date}T${time}:00+05:30` : null)
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const fmt = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', onClose }) {
+export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', variantLabel = '', onClose }) {
   const [sd, setSd] = useState(today()); const [st, setSt] = useState('10:00');
   const [ed, setEd] = useState(today()); const [et, setEt] = useState('18:00');
   const [qty, setQty] = useState(1);
@@ -45,7 +46,7 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
   const send = async () => {
     setBusy(true); setErr('');
     try {
-      const r = await rentalApi.create(ctx.storeId, ctx.customerToken, { productId: product.id, start, end, quantity: qty, note });
+      const r = await rentalApi.create(ctx.storeId, ctx.customerToken, { productId: product.id, start, end, quantity: qty, note, variantLabel });
       setDone(r);
     } catch (e) { setErr(e.message); }
     setBusy(false);
@@ -59,6 +60,7 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
           <div>
             <p className="text-xs uppercase tracking-wider text-gray-500">Rent</p>
             <h3 className="font-semibold text-base">{product.name}</h3>
+            {variantLabel && <p data-testid="booking-variant" className="text-xs text-gray-600">{variantLabel}</p>}
           </div>
           <button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-gray-500 px-2">×</button>
         </div>
@@ -79,6 +81,7 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
           </div>
         ) : (
           <>
+            <div className="mb-3"><RentDetails product={product} compact color={primaryColor} fontColor="#191c1e" bodyColor="#556067" /></div>
             <div className="grid grid-cols-2 gap-2 mb-2">
               <div><label className="text-xs text-gray-500">Start date</label><input type="date" className={field} value={sd} min={today()} onChange={(e) => { setSd(e.target.value); if (e.target.value > ed) setEd(e.target.value); }} /></div>
               <div><label className="text-xs text-gray-500">Start time</label><input type="time" className={field} value={st} onChange={(e) => setSt(e.target.value)} /></div>
