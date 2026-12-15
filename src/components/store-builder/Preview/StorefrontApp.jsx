@@ -5,6 +5,7 @@ import { availablePages, parseProfileSlug, profilePagePath } from '../../../util
 import PreviewCustomerAuth from './PreviewCustomerAuth';
 import PreviewHomeTab from './tabs/PreviewHomeTab';
 import PreviewCartTab from './tabs/PreviewCartTab';
+import RentalCartSection from '../../../rental/RentalCartSection';
 import { RentalContext } from '../../../rental/RentalContext';
 import MyRentals from '../../../rental/MyRentals';
 import PreviewOrdersTab from './tabs/PreviewOrdersTab';
@@ -34,6 +35,11 @@ const StorefrontApp = ({
   const [customer, setCustomer] = useState(null);
   const [customerToken, setCustomerToken] = useState(null);
   const [checkoutNeedsAuth, setCheckoutNeedsAuth] = useState(false);
+  // Rental items waiting in the cart (kept in this browser only until the request is sent).
+  const rentKey = `rental_cart_${storeId || 'x'}`;
+  const [rentLines, setRentLines] = useState(() => { try { return JSON.parse(localStorage.getItem(rentKey) || '[]'); } catch (_) { return []; } });
+  useEffect(() => { try { localStorage.setItem(rentKey, JSON.stringify(rentLines)); } catch (_) { /* private mode */ } }, [rentLines, rentKey]);
+  const rentCart = { lines: rentLines, add: (l) => setRentLines(p => [...p, l]), remove: (id) => setRentLines(p => p.filter(x => x.id !== id)) };
   const [qrActive, setQrActive] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [scannedProduct, setScannedProduct] = useState(null);
@@ -408,6 +414,8 @@ const StorefrontApp = ({
             onCancel={() => setCheckoutNeedsAuth(false)}
           />
         ) : (
+          <>
+          {rentalCtxValue && <RentalCartSection ctx={rentalCtxValue} primaryColor={storeData.brand?.colors?.primary} />}
           <PreviewCartTab
             data={{ ...storeData, storeId, apiBase: API }}
             updateQuantity={updateQuantity}
@@ -423,6 +431,7 @@ const StorefrontApp = ({
             booking={storeData.booking || {}}
             tabName={storeData.cart?.tabName || ''}
           />
+          </>
         );
       case 'orders':
         return (
@@ -493,7 +502,7 @@ const StorefrontApp = ({
 
   // Rental: only in the live storefront of a rental store whose tenant switched rentals on.
   const rentalCtxValue = (builderData?.capabilities?.rent && builderData?.rental?.enabled === true && storeId)
-    ? { enabled: true, storeId, customerToken, settings: builderData.rental, requireLogin: () => { setCheckoutNeedsAuth(true); setActiveTab('profile'); } }
+    ? { enabled: true, storeId, customerToken, settings: builderData.rental, cart: rentCart, goToCart: () => setActiveTab('cart'), requireLogin: () => { setCheckoutNeedsAuth(true); setActiveTab('cart'); } }
     : null;
 
   return (

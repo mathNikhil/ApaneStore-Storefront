@@ -27,11 +27,12 @@ export default function RentDetails({ product, color, fontColor, bodyColor, butt
   const variations = product.variations || [];
   return (
     <div data-testid="rent-details" className="mt-3">
-      <div className="rounded-lg border" style={{ borderColor: `${color}40` }}>
-        {rows.length === 0 && <p className="p-2 text-xs italic" style={{ color: bodyColor }}>No rental rate set yet.</p>}
-        {rows.map(([k, label], i) => (
-          <div key={k} className="flex justify-between px-3 py-1.5 text-sm" style={{ borderTop: i ? `1px solid ${color}20` : 'none', color: fontColor }}>
-            <span>{label}</span><b style={{ color }}>{money(rates[k])}</b>
+      {rows.length === 0 && <p className="p-2 text-xs italic" style={{ color: bodyColor }}>No rental rate set yet.</p>}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" data-testid="rate-tiles">
+        {rows.map(([k]) => (
+          <div key={k} className="rounded-lg border text-center py-2 px-1" style={{ borderColor: `${color}70` }}>
+            <div className="text-lg font-bold leading-tight" style={{ color }}>{money(rates[k])}</div>
+            <div className="text-xs mt-0.5" style={{ color: bodyColor }}>{({ hour: 'Hourly', day: 'Daily', week: 'Weekly', month: 'Monthly' })[k]}</div>
           </div>
         ))}
       </div>

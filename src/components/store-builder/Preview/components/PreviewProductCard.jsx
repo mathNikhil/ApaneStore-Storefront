@@ -385,9 +385,9 @@ const PreviewProductCard = ({
               {isSizeOutOfStock(selectedSize?.id) ? 'Out of Stock' : addToCartLabel}
             </button>}
             {rent.canRent && (() => {
-              const rentAction = () => rentPanelRef.current && rentPanelRef.current.submit();
-              const rentDisabled = rentMode && rentStatus.loggedIn && !rentStatus.canSend;
-              const rentLabel = rentStatus.busy ? 'Sending…' : (rentMode ? 'Send rental request' : 'Rent');
+              const rentAction = () => { const r = rentPanelRef.current && rentPanelRef.current.submit(); if (r === 'added') { setQuickViewOpen(false); rentalCtx.goToCart && rentalCtx.goToCart(); } };
+              const rentDisabled = rentMode && !rentStatus.canSend;
+              const rentLabel = rentMode ? 'Add rental to cart' : 'Rent';
               if (rentMode && rentStatus.done) return <button type="button" data-testid="rent-done-btn" onClick={() => setQuickViewOpen(false)} className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm" style={{ backgroundColor: buttonColor, color: buttonLabelColor }}>Done</button>;
               if (rent.rentOnly) return (
                 <button type="button" data-testid="modal-rent-only" onClick={rentAction} disabled={rentDisabled}
