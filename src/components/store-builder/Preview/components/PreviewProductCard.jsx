@@ -35,7 +35,7 @@ const PreviewProductCard = ({
   const rent = rentalInfo(product, rentalCtx);
   const [rentOpen, setRentOpen] = useState(false);
   const rentModal = rentOpen && rent.canRent && (
-    <RentalBooking product={product} ctx={rentalCtx} primaryColor={brandColors?.primary} initialVariationId={selectedVariation && selectedVariation.id} initialSizeId={selectedSize && selectedSize.id} onClose={() => setRentOpen(false)} />
+    <RentalBooking product={product} ctx={rentalCtx} primaryColor={brandColors?.primary} initialVariationId={selectedVariation && selectedVariation.id} initialSizeId={selectedSize && selectedSize.id} onBuy={rent.rentOnly ? undefined : (vid, sid) => { const v = (product.variations || []).find(x => x.id === vid); if (v) { setSelectedVariation(v); setSelectedSize((v.sizes || []).find(z => z.id === sid) || v.sizes?.[0] || null); } setRentOpen(false); setQuickViewOpen(true); }} onClose={() => setRentOpen(false)} />
   );
   // Buy | Rent: tapping either opens the product view on that side. A rent-only product just has Rent.
   const openQuick = () => setQuickViewOpen(true);

@@ -21,7 +21,7 @@ const defaultWindow = () => {
 };
 const imgUrl = (i) => (typeof i === 'string' ? i : i && (i.url || i.preview || i.src)) || '';
 
-export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', initialVariationId, initialSizeId, onClose }) {
+export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', initialVariationId, initialSizeId, onBuy, onClose }) {
   const w0 = useMemo(defaultWindow, []);
   const [sd, setSd] = useState(w0.sd); const [st, setSt] = useState(w0.st);
   const [ed, setEd] = useState(w0.ed); const [et, setEt] = useState(w0.et);
@@ -75,8 +75,14 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
 
   const field = 'w-full border border-gray-300 rounded-lg px-2 py-2 text-sm bg-white';
   const body = (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', width: '100%', maxWidth: 480, maxHeight: '92vh', overflowY: 'auto', borderRadius: '16px 16px 0 0', padding: 16 }}>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }} onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', borderRadius: 16, padding: 16, boxShadow: '0 10px 40px rgba(0,0,0,0.25)' }}>
+        {onBuy && !done && (
+          <div className="flex rounded-lg overflow-hidden border-2 mb-3" data-testid="sheet-buy-rent" style={{ borderColor: primaryColor }}>
+            <button type="button" data-testid="sheet-buy" onClick={() => onBuy(varId, sizeId)} className="flex-1 py-2 text-sm font-semibold" style={{ color: primaryColor, background: '#fff' }}>Buy</button>
+            <button type="button" data-testid="sheet-rent" className="flex-1 py-2 text-sm font-semibold" style={{ background: primaryColor, color: '#fff' }}>Rent</button>
+          </div>
+        )}
         <div className="flex items-start justify-between mb-3">
           <div>
             <p className="text-xs uppercase tracking-wider text-gray-500">Rent</p>
@@ -88,9 +94,11 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
 
         {!done && (
           <div className="mb-3" data-testid="booking-product">
-            {heroImg && <img src={heroImg} alt={product.name} className="w-full h-40 object-cover rounded-xl mb-2" />}
-            {product.description && <p className="text-sm text-gray-600 mb-2">{product.description}</p>}
-            {variations.length > 1 && (
+            {heroImg
+              ? <img src={heroImg} alt={product.name} className="w-full h-40 object-cover rounded-xl mb-2" />
+              : <div data-testid="booking-noimg" className="w-full h-28 rounded-xl mb-2 flex items-center justify-center bg-gray-100 text-gray-400 text-xs">No photo</div>}
+            {product.description && product.description !== 'No description available' && <p className="text-sm text-gray-600 mb-2">{product.description}</p>}
+            {variations.length > 0 && variations.some(v => v.name) && (
               <div className="mb-2"><p className="text-xs text-gray-500 mb-1">Variant</p>
                 <div className="flex flex-wrap gap-2">{variations.map(v => (
                   <button key={v.id} type="button" data-testid="rent-variant" onClick={() => pickVariation(v)} className="px-3 py-1.5 rounded-full text-sm border"
