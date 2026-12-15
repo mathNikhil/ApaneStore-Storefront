@@ -536,11 +536,25 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 </div>
               )}
               <div className="flex justify-between font-bold mt-2 pt-2 border-t">
-                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Total</span>
+                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Order total (pay now)' : 'Total'}</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
+              {rental && (
+                <div className="space-y-1 mt-3 pt-3 text-sm border-t" data-testid="pay-rental-summary" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
+                  <div className="flex justify-between"><span>Rental{rental.totals.advance > 0 ? ` (advance ${rentMoney(rental.totals.advance)})` : ''}</span><span>{rentMoney(rental.totals.rental)}</span></div>
+                  {rental.totals.deposit > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{rentMoney(rental.totals.deposit)}</span></div>}
+                  <div className="flex justify-between font-bold mt-2 pt-2 border-t" data-testid="pay-grand-total">
+                    <span>Grand total</span>
+                    <span style={{ color: brand.colors.primary }}>{rentMoney(total + rental.totals.rental + rental.totals.deposit)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs"><span>Pay now for your order</span><span>{rentMoney(total)}</span></div>
+                  <div className="flex justify-between text-xs"><span>Pay when the store confirms your rental</span><span>{rentMoney(rental.totals.due)}</span></div>
+                  {rental.totals.rental - rental.totals.advance > 0 && <div className="flex justify-between text-xs"><span>Rest of the rental, as agreed with the store</span><span>{rentMoney(rental.totals.rental - rental.totals.advance)}</span></div>}
+                </div>
+              )}
             </div>
           </div>
+          {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}
         </div>
 
         {/* Walk-in Customer Details — only for QR scan orders */}
@@ -765,7 +779,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   return (
     <div className="p-4 max-w-3xl mx-auto">
       <h2 className="text-xl font-bold mb-4" style={{ color: brand.colors.fontHeader, fontFamily: brand.fonts?.body || 'Inter' }}>
-        {tabName || (isService ? 'Services' : 'My Cart')} ({items.length} {items.length === 1 ? 'item' : 'items'})
+        {tabName || (isService ? 'Services' : 'My Cart')} ({items.length + (rental ? rental.count : 0)} {items.length + (rental ? rental.count : 0) === 1 ? 'item' : 'items'})
       </h2>
 
       {items.length > 0 && freeDelivery && showProgressBar && remainingForFree > 0 && (
@@ -786,7 +800,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         </div>
       )}
 
-      {items.length === 0 ? (
+      {items.length === 0 && rental ? rental.node : items.length === 0 ? (
         <div className="text-center py-12" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
           <span className="material-symbols-outlined text-6xl block mb-4 opacity-30">shopping_cart</span>
           <p>Your cart is empty</p>
@@ -794,6 +808,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         </div>
       ) : (
         <>
+          {rental && rental.node}
           <div className="space-y-3 mb-4">
             {items.map((item) => {
               const itemTotal = item.price * item.quantity;

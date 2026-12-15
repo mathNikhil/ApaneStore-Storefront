@@ -422,11 +422,13 @@ const StorefrontApp = ({
           />
         ) : (
           <>
-          {rentalCtxValue && <RentalCartSection ctx={rentalCtxValue} primaryColor={storeData.brand?.colors?.primary}
-            quotes={rentQuotes} onQuote={onRentQuote} agree={rentAgree} onAgree={setRentAgree} totals={rentTotals}
-            standalone={!buyCount} sent={rentSent} message={rentMsg} busy={rentBusy} onSend={sendRentals} />}
           <PreviewCartTab
-            rental={rentalCtxValue && rentLines.length ? { totals: rentTotals, settings: rentalCtxValue.settings, canProceed: rentCanProceed, onPlaced: sendRentals } : null}
+            rental={rentalCtxValue && (rentLines.length || rentSent.length) ? {
+              node: <RentalCartSection ctx={rentalCtxValue} brand={storeData.brand}
+                quotes={rentQuotes} onQuote={onRentQuote} agree={rentAgree} onAgree={setRentAgree} totals={rentTotals}
+                standalone={!buyCount} sent={rentSent} message={rentMsg} busy={rentBusy} onSend={sendRentals} />,
+              count: rentLines.length, lines: rentLines, totals: rentTotals, settings: rentalCtxValue.settings,
+              canProceed: rentCanProceed, onPlaced: sendRentals } : null}
             data={{ ...storeData, storeId, apiBase: API }}
             updateQuantity={updateQuantity}
             updateSlots={updateSlots}
