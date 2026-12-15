@@ -6,6 +6,8 @@ import PreviewCustomerAuth from './PreviewCustomerAuth';
 import PreviewHomeTab from './tabs/PreviewHomeTab';
 import PreviewCartTab from './tabs/PreviewCartTab';
 import RentalCartSection from '../../../rental/RentalCartSection';
+import { rentalApi } from '../../../rental/rentalApi';
+import { effectiveLine, sumLines } from '../../../rental/estimate';
 import { RentalContext } from '../../../rental/RentalContext';
 import MyRentals from '../../../rental/MyRentals';
 import PreviewOrdersTab from './tabs/PreviewOrdersTab';
@@ -40,6 +42,11 @@ const StorefrontApp = ({
   const [rentLines, setRentLines] = useState(() => { try { return JSON.parse(localStorage.getItem(rentKey) || '[]'); } catch (_) { return []; } });
   useEffect(() => { try { localStorage.setItem(rentKey, JSON.stringify(rentLines)); } catch (_) { /* private mode */ } }, [rentLines, rentKey]);
   const rentCart = { lines: rentLines, add: (l) => setRentLines(p => [...p, l]), remove: (id) => setRentLines(p => p.filter(x => x.id !== id)) };
+  const [rentQuotes, setRentQuotes] = useState({});
+  const [rentAgree, setRentAgree] = useState(false);
+  const [rentSent, setRentSent] = useState([]);
+  const [rentMsg, setRentMsg] = useState('');
+  const [rentBusy, setRentBusy] = useState(false);
   const [qrActive, setQrActive] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [scannedProduct, setScannedProduct] = useState(null);
@@ -415,8 +422,11 @@ const StorefrontApp = ({
           />
         ) : (
           <>
-          {rentalCtxValue && <RentalCartSection ctx={rentalCtxValue} primaryColor={storeData.brand?.colors?.primary} />}
+          {rentalCtxValue && <RentalCartSection ctx={rentalCtxValue} primaryColor={storeData.brand?.colors?.primary}
+            quotes={rentQuotes} onQuote={onRentQuote} agree={rentAgree} onAgree={setRentAgree} totals={rentTotals}
+            standalone={!buyCount} sent={rentSent} message={rentMsg} busy={rentBusy} onSend={sendRentals} />}
           <PreviewCartTab
+            rental={rentalCtxValue && rentLines.length ? { totals: rentTotals, settings: rentalCtxValue.settings, canProceed: rentCanProceed, onPlaced: sendRentals } : null}
             data={{ ...storeData, storeId, apiBase: API }}
             updateQuantity={updateQuantity}
             updateSlots={updateSlots}
@@ -501,6 +511,30 @@ const StorefrontApp = ({
   };
 
   // Rental: only in the live storefront of a rental store whose tenant switched rentals on.
+  const buyCount = (storeData?.cart?.items || []).length;
+  const onRentQuote = (id, q) => setRentQuotes(p => (p[id] === q || (!p[id] && !q)) ? p : { ...p, [id]: q });
+  const rentTotals = sumLines(rentLines.map(l => effectiveLine(l, rentQuotes[l.id], builderData?.rental)));
+  const rentNeedsTerms = !!(builderData?.rental?.terms);
+  const rentCanProceed = () => {
+    if (rentNeedsTerms && !rentAgree) { setRentMsg('Please accept the rental terms to continue.'); return false; }
+    const bad = rentLines.find(l => rentQuotes[l.id] && rentQuotes[l.id].available === false);
+    if (bad) { setRentMsg(`${bad.name} is not available for these dates. Remove it or change the dates.`); return false; }
+    setRentMsg(''); return true;
+  };
+  const sendRentals = async () => {
+    if (!customerToken) { setCheckoutNeedsAuth(true); return; }
+    if (!rentCanProceed()) return;
+    setRentBusy(true); setRentMsg('');
+    const done = [];
+    for (const l of [...rentLines]) {
+      try {
+        const r = await rentalApi.create(storeId, customerToken, { productId: l.productId, start: l.start, end: l.end, quantity: l.quantity, note: l.note, variantLabel: l.variantLabel });
+        done.push(r); rentCart.remove(l.id);
+      } catch (e) { setRentMsg(`${l.name}: ${e.message}`); }
+    }
+    if (done.length) setRentSent(prev => [...prev, ...done]);
+    setRentBusy(false);
+  };
   const rentalCtxValue = (builderData?.capabilities?.rent && builderData?.rental?.enabled === true && storeId)
     ? { enabled: true, storeId, customerToken, settings: builderData.rental, cart: rentCart, goToCart: () => setActiveTab('cart'), requireLogin: () => { setCheckoutNeedsAuth(true); setActiveTab('cart'); } }
     : null;

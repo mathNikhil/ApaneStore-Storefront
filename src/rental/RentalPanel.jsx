@@ -53,7 +53,7 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
     submit: () => {
       if (!canAdd) { setErr(!datesOk ? 'Pick an end time after the start time, in the future.' : ''); return 'invalid'; }
       ctx.cart && ctx.cart.add({
-        id: `${product.id}-${Date.now()}`, productId: product.id, name: product.name, variantLabel, start, end, quantity: qty, note: note.slice(0, 500),
+        id: `${product.id}-${Date.now()}`, productId: product.id, name: product.name, variantLabel, rates: (product.rental && product.rental.rates) || {}, deposit: Number(product.rental && product.rental.deposit) || 0, start, end, quantity: qty, note: note.slice(0, 500),
       });
       return 'added';
     },

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { RentalInfoBox, money as rentMoney } from '../../../../rental/RentalCartSection';
 
 // ✅ New brand color system (see design discussion): brand.colors.font
 // replaced by fontHeader (used on heading tags h1-h4) and fontBody (used
@@ -7,7 +8,7 @@ import { QRCodeSVG } from 'qrcode.react';
 // used to double as muted text color; that job moved entirely to fontBody.
 // Secondary is now purely a UI-state color (e.g. the free-delivery
 // progress bar's track, quantity-stepper borders).
-const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '' }) => {
+const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null }) => {
   const isService = storeType === 'service';
   // Service stores always default to 'delivery' — the toggle lets the customer
   // switch to in-store (dine_in). Product stores use enableDineIn from cart config.
@@ -291,6 +292,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       alert('Your cart is empty');
       return;
     }
+    if (rental && rental.canProceed && !rental.canProceed()) return;
     if (!isAuthenticated) {
       onRequireAuth?.();
       return;
@@ -457,6 +459,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     setPlacingOrder(false);
 
     if (result.success) {
+      if (rental && rental.onPlaced) { try { await rental.onPlaced(); } catch (_) { /* shown in the rental box */ } }
       setOrderPlaced(true);
       setTimeout(() => {
         setShowCheckout(false);
@@ -1299,8 +1302,22 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Total</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
+              {rental && (
+                <div className="space-y-1 pt-2 text-sm border-t" data-testid="combined-bill" style={{ color: brand.colors.fontBody }}>
+                  <div className="flex justify-between"><span>Rental{rental.totals.advance > 0 ? ` (advance ${rentMoney(rental.totals.advance)})` : ''}</span><span>{rentMoney(rental.totals.rental)}</span></div>
+                  {rental.totals.deposit > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{rentMoney(rental.totals.deposit)}</span></div>}
+                  <div className="border-t pt-2 flex justify-between font-bold" data-testid="grand-total">
+                    <span>Grand total</span>
+                    <span style={{ color: brand.colors.primary }}>{rentMoney(total + rental.totals.rental + rental.totals.deposit)}</span>
+                  </div>
+                  <div className="flex justify-between text-xs"><span>Pay now for your order</span><span>{rentMoney(total)}</span></div>
+                  <div className="flex justify-between text-xs"><span>Pay when the store confirms your rental</span><span>{rentMoney(rental.totals.due)}</span></div>
+                  {rental.totals.rental - rental.totals.advance > 0 && <div className="flex justify-between text-xs"><span>Rest of the rental, as agreed with the store</span><span>{rentMoney(rental.totals.rental - rental.totals.advance)}</span></div>}
+                </div>
+              )}
             </div>
           </div>
+          {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}
 
           <button
             onClick={handleCheckout}
