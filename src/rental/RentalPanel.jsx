@@ -17,7 +17,7 @@ const toIso = (date, time) => (date && time ? `${date}T${time}:00+05:30` : null)
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const fmt = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel = '', primaryColor = '#006d2f', fontColor, bodyColor, onStatus }, ref) {
+const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel = '', variantKey = '', primaryColor = '#006d2f', fontColor, bodyColor, onStatus }, ref) {
   const w0 = useMemo(defaultWindow, []);
   const [sd, setSd] = useState(w0.sd); const [st, setSt] = useState(w0.st);
   const [ed, setEd] = useState(w0.ed); const [et, setEt] = useState(w0.et);
@@ -32,22 +32,28 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
   
   useEffect(() => {
     setErr('');
-    if (!loggedIn || !start || !end) { setQuote(null); return; }
+    if (!start || !end) { setQuote(null); return; }
     const my = ++seq.current;
     const t = setTimeout(async () => {
       try {
-        const q = await rentalApi.quote(ctx.storeId, ctx.customerToken, { productId: product.id, start, end, quantity: qty });
+        const q = await rentalApi.quote(ctx.storeId, ctx.customerToken, { productId: product.id, start, end, quantity: qty, variantKey });
         if (my === seq.current) { setQuote(q); setErr(''); }
       } catch (e) { if (my === seq.current) { setQuote(null); setErr(e.message); } }
     }, 350);
     return () => clearTimeout(t);
-  }, [start, end, qty, loggedIn]);
+  }, [start, end, qty, loggedIn, variantKey]);
 
+  // Move the booking to the next free time, keeping its length.
+  const istParts = (ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value])); return { d: `${p.year}-${p.month}-${p.day}`, t: `${p.hour}:${p.minute}` }; };
+  const useNext = (iso) => {
+    const len = new Date(end).getTime() - new Date(start).getTime(); const a = istParts(new Date(iso).getTime()); const b = istParts(new Date(iso).getTime() + len);
+    setSd(a.d); setSt(a.t); setEd(b.d); setEt(b.t);
+  };
   const startMs = start ? new Date(start).getTime() : 0, endMs = end ? new Date(end).getTime() : 0;
   const datesOk = startMs && endMs && endMs > startMs && startMs > Date.now() - 60000;
   const minH = Number(product.rental && product.rental.minHours) || 0;
   const tooShort = !!(datesOk && minH > 1 && (endMs - startMs) < minH * 3600000);
-  const blocked = (loggedIn && quote && !quote.available) || tooShort || !!(loggedIn && err);
+  const blocked = (quote && !quote.available) || tooShort || !!err;
   const canAdd = !!datesOk && !blocked;
   useEffect(() => { onStatus && onStatus({ canSend: canAdd, busy: false, done: false, loggedIn }); }, [canAdd, loggedIn]);
   useImperativeHandle(ref, () => ({
@@ -55,7 +61,7 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
     submit: () => {
       if (!canAdd) { setErr(!datesOk ? 'Pick an end time after the start time, in the future.' : tooShort ? `Minimum rental is ${minH} hours. Pick a later end time.` : err); return 'invalid'; }
       ctx.cart && ctx.cart.add({
-        id: `${product.id}-${Date.now()}`, productId: product.id, name: product.name, variantLabel, rates: (product.rental && product.rental.rates) || {}, deposit: Number(product.rental && product.rental.deposit) || 0, start, end, quantity: qty, note: note.slice(0, 500),
+        id: `${product.id}-${Date.now()}`, productId: product.id, name: product.name, variantLabel, variantKey, gstPercent: (product.gstRate !== null && product.gstRate !== undefined && product.gstRate !== '' && ctx.gstEnabled) ? Number(product.gstRate) : null, rates: (product.rental && product.rental.rates) || {}, deposit: quote && quote.depositAmount != null ? Number(quote.depositAmount) / (Number(qty) || 1) : (Number(product.rental && product.rental.deposit) || 0), start, end, quantity: qty, note: note.slice(0, 500),
       });
       return 'added';
     },
@@ -82,10 +88,15 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
       {quote && (
         <div className="rounded-xl border border-gray-200 p-3 mb-3 text-sm" data-testid="rent-quote">
           <p className="text-gray-600 mb-2">{quote.breakdownText}</p>
-          <div className="flex justify-between"><span>Rental{quote.advanceAmount > 0 ? ` (advance ${money(quote.advanceAmount)})` : ''}</span><span>{money(quote.rentalAmount)}</span></div>
+          <div className="flex justify-between"><span>Rent{Number(quote.gstAmount) > 0 ? ` + GST ${money(quote.gstAmount)}` : ''}</span><span>{money(quote.rentTotal != null ? quote.rentTotal : quote.rentalAmount)}</span></div>
           {quote.depositAmount > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{money(quote.depositAmount)}</span></div>}
-          <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Due when confirmed</span><span>{money(quote.totalDueAtBooking)}</span></div>
-          {!quote.available && <p className="text-sm text-red-600 mt-2">{quote.unavailableReason === 'NO_UNITS' ? 'This item is not available to rent yet. The store has not added rental stock.' : 'Not available for these dates. Try different dates.'}</p>}
+          <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Deposit to pay at handover</span><span>{money(quote.totalDueAtBooking)}</span></div>
+          {!quote.available && (quote.unavailableReason === 'NO_UNITS'
+            ? <p className="text-sm text-red-600 mt-2" data-testid="rent-unavailable">This option is not available to rent right now.</p>
+            : <div className="mt-2" data-testid="rent-unavailable">
+                <p className="text-sm text-red-600">Not available for these dates.</p>
+                {quote.nextAvailable && <button type="button" className="text-sm underline mt-1" style={{ color: primaryColor }} data-testid="use-next" onClick={() => useNext(quote.nextAvailable)}>Next available: {new Date(quote.nextAvailable).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. Use this time</button>}
+              </div>)}
         </div>
       )}
       <textarea rows={2} className={field + ' mb-3'} placeholder="Note for the store (optional)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />

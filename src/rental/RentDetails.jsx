@@ -36,7 +36,17 @@ export default function RentDetails({ product, color, fontColor, bodyColor, butt
           </div>
         ))}
       </div>
-      {Number(r.deposit) > 0 && (
+      {r.depositMode === 'percent' && Number(r.depositPercent) > 0 && (
+        <p className="mt-2 text-xs" style={{ color: bodyColor }}>
+          Security deposit <b>{r.depositPercent}% of the item's value</b>, refunded after the item is returned and checked. The exact amount shows when you pick your dates.
+        </p>
+      )}
+      {r.depositMode === 'multiplier' && Number(r.depositMultiplier) > 0 && (
+        <p className="mt-2 text-xs" style={{ color: bodyColor }}>
+          Security deposit <b>{r.depositMultiplier} days of rent</b>{Number(r.depositCap) > 0 ? `, up to ${money(r.depositCap)}` : ''}, refunded after the item is returned and checked.
+        </p>
+      )}
+      {(!r.depositMode || r.depositMode === 'fixed') && Number(r.deposit) > 0 && (
         <p className="mt-2 text-xs" style={{ color: bodyColor }}>
           Security deposit <b>{money(r.deposit)}</b>, refunded after the item is returned and checked.
         </p>
