@@ -441,7 +441,7 @@ const StorefrontApp = ({
                 quotes={rentQuotes} onQuote={onRentQuote} agree={rentAgree} onAgree={setRentAgree} totals={rentTotals}
                 standalone={!buyCount} sent={rentSent} message={rentMsg} busy={rentBusy} onSend={sendRentals} />,
               count: rentLines.length, lines: rentLines, totals: rentTotals, settings: rentalCtxValue.settings,
-              canProceed: rentCanProceed, onPlaced: sendRentals } : null}
+              canProceed: rentCanProceed, precheck: precheckRentals, onPlaced: sendRentals } : null}
             data={{ ...storeData, storeId, apiBase: API }}
             updateQuantity={updateQuantity}
             updateSlots={updateSlots}
@@ -530,11 +530,25 @@ const StorefrontApp = ({
   const onRentQuote = (id, q) => setRentQuotes(p => (p[id] === q || (!p[id] && !q)) ? p : { ...p, [id]: q });
   const rentTotals = sumLines(rentLines.map(l => effectiveLine(l, rentQuotes[l.id], builderData?.rental)));
   const rentNeedsTerms = !!(builderData?.rental?.terms);
-  const rentCanProceed = () => {
-    if (rentNeedsTerms && !rentAgree) { setRentMsg('Please accept the rental terms to continue.'); return false; }
+  const rentProblem = () => {
+    if (rentNeedsTerms && !rentAgree) return 'Please accept the rental terms to continue.';
+    const past = rentLines.find(l => new Date(l.start).getTime() < Date.now());
+    if (past) return `${past.name}: the start time has already passed. Remove it and pick new dates.`;
     const bad = rentLines.find(l => rentQuotes[l.id] && rentQuotes[l.id].available === false);
-    if (bad) { setRentMsg(`${bad.name} is not available for these dates. Remove it or change the dates.`); return false; }
-    setRentMsg(''); return true;
+    if (bad) return `${bad.name} is not available for these dates. Remove it or change the dates.`;
+    return '';
+  };
+  const rentCanProceed = () => { const m = rentProblem(); setRentMsg(m); return !m; };
+  // Runs before the buy order is placed, so a rental problem never leaves the customer with half an order.
+  const precheckRentals = async () => {
+    const first = rentProblem(); if (first) { setRentMsg(first); return first; }
+    for (const l of rentLines) {
+      try {
+        const q = await rentalApi.quote(storeId, customerToken, { productId: l.productId, start: l.start, end: l.end, quantity: l.quantity });
+        if (q.available === false) { const m = `${l.name} is not available for these dates. Remove it or change the dates.`; setRentMsg(m); return m; }
+      } catch (e) { const m = `${l.name}: ${e.message}`; setRentMsg(m); return m; }
+    }
+    return '';
   };
   const sendRentals = async () => {
     if (!customerToken) { setCheckoutNeedsAuth(true); return; }

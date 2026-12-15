@@ -361,6 +361,13 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   };
 
   const handlePlaceOrder = async () => {
+    if (placingOrder) return;
+    if (rental && rental.precheck) {
+      setPlacingOrder(true);
+      const problem = await rental.precheck();
+      setPlacingOrder(false);
+      if (problem) { alert(problem); setShowCheckout(false); return; }
+    }
     if (orderType !== 'dine_in' && !currentAddress) {
       alert('Please select a delivery address');
       return;
@@ -483,6 +490,11 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         <p style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Your order has been placed successfully.</p>
       </div>
     );
+  }
+
+  if (showCheckout && items.length === 0 && !orderPlaced) {
+    setTimeout(() => setShowCheckout(false), 0);
+    return null;
   }
 
   if (showCheckout) {

@@ -14,7 +14,7 @@ function Line({ line, ctx, quote, onQuote, st }) {
     if (!loggedIn) { onQuote(line.id, null); return; }
     let live = true;
     rentalApi.quote(ctx.storeId, ctx.customerToken, { productId: line.productId, start: line.start, end: line.end, quantity: line.quantity })
-      .then(r => { if (live) onQuote(line.id, r); }).catch(() => { if (live) onQuote(line.id, null); });
+      .then(r => { if (live) onQuote(line.id, r); }).catch((err) => { if (live) onQuote(line.id, { available: false, unavailableReason: 'ERROR', error: err.message }); });
     return () => { live = false; };
   }, [loggedIn, line.start, line.end, line.quantity]);
   const e = effectiveLine(line, quote, ctx.settings);
@@ -33,7 +33,7 @@ function Line({ line, ctx, quote, onQuote, st }) {
         <div className="flex justify-between"><span>Rental{e.advance > 0 ? ` (advance ${money(e.advance)})` : ''}</span><span>{money(e.rental)}</span></div>
         {e.deposit > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{money(e.deposit)}</span></div>}
       </div>
-      {quote && quote.available === false && <p className="text-xs text-red-600 mt-1">{quote.unavailableReason === 'NO_UNITS' ? 'Not available to rent yet.' : 'Not available for these dates.'}</p>}
+      {quote && quote.available === false && <p className="text-xs text-red-600 mt-1" data-testid="rent-line-problem">{quote.unavailableReason === 'NO_UNITS' ? 'Not available to rent yet.' : quote.unavailableReason === 'ERROR' ? `${quote.error || 'These dates are not valid any more.'} Remove this item and pick new dates.` : 'Not available for these dates.'}</p>}
     </div>
   );
 }

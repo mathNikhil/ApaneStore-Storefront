@@ -45,13 +45,15 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
 
   const startMs = start ? new Date(start).getTime() : 0, endMs = end ? new Date(end).getTime() : 0;
   const datesOk = startMs && endMs && endMs > startMs && startMs > Date.now() - 60000;
-  const blocked = loggedIn && quote && !quote.available;
+  const minH = Number(product.rental && product.rental.minHours) || 0;
+  const tooShort = !!(datesOk && minH > 1 && (endMs - startMs) < minH * 3600000);
+  const blocked = (loggedIn && quote && !quote.available) || tooShort || !!(loggedIn && err);
   const canAdd = !!datesOk && !blocked;
   useEffect(() => { onStatus && onStatus({ canSend: canAdd, busy: false, done: false, loggedIn }); }, [canAdd, loggedIn]);
   useImperativeHandle(ref, () => ({
     // Adds this rental to the rental cart. No login needed here: login happens when the request is sent from the cart.
     submit: () => {
-      if (!canAdd) { setErr(!datesOk ? 'Pick an end time after the start time, in the future.' : ''); return 'invalid'; }
+      if (!canAdd) { setErr(!datesOk ? 'Pick an end time after the start time, in the future.' : tooShort ? `Minimum rental is ${minH} hours. Pick a later end time.` : err); return 'invalid'; }
       ctx.cart && ctx.cart.add({
         id: `${product.id}-${Date.now()}`, productId: product.id, name: product.name, variantLabel, rates: (product.rental && product.rental.rates) || {}, deposit: Number(product.rental && product.rental.deposit) || 0, start, end, quantity: qty, note: note.slice(0, 500),
       });
@@ -76,7 +78,7 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
         <button type="button" onClick={() => setQty(q => Math.min(20, q + 1))} className="w-7 h-7 rounded-full border border-gray-300">+</button>
         <span className="text-[11px] text-gray-400 ml-auto">Times are India time</span>
       </div>
-      {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
+      {(err || tooShort) && <p className="text-sm text-red-600 mb-2" data-testid="rent-panel-error">{err || `Minimum rental is ${minH} hours. Pick a later end time.`}</p>}
       {quote && (
         <div className="rounded-xl border border-gray-200 p-3 mb-3 text-sm" data-testid="rent-quote">
           <p className="text-gray-600 mb-2">{quote.breakdownText}</p>
