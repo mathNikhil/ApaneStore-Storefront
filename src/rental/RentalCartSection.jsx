@@ -25,6 +25,7 @@ function Line({ line, ctx, quote, onQuote, st }) {
           <h4 className="font-semibold text-sm" style={st.head}>{line.name}{line.variantLabel ? ` (${line.variantLabel})` : ''}</h4>
           <p className="text-xs" style={st.body}>{fmt(line.start)} to {fmt(line.end)} · Qty {line.quantity}</p>
           {e.text && <p className="text-xs" style={st.body}>{e.text}</p>}
+          {line.merged && <p className="text-xs" style={st.body} data-testid="rent-merged">Your bookings of this item were combined into one, with one deposit.</p>}
         </div>
         <button onClick={() => ctx.cart.remove(line.id)} className="text-xs self-start" style={{ color: '#ba1a1a', ...st.font }} data-testid="rent-line-remove">Remove</button>
       </div>

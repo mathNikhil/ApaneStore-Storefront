@@ -39,9 +39,22 @@ const StorefrontApp = ({
   const [checkoutNeedsAuth, setCheckoutNeedsAuth] = useState(false);
   // Rental items waiting in the cart (kept in this browser only until the request is sent).
   const rentKey = `rental_cart_${storeId || 'x'}`;
-  const [rentLines, setRentLines] = useState(() => { try { return JSON.parse(localStorage.getItem(rentKey) || '[]'); } catch (_) { return []; } });
+  // Same item, same variant and size, overlapping or back-to-back dates: one booking covering the whole span.
+  // A different variant or size stays its own line with its own deposit.
+  const mergeRent = (list, line) => {
+    const t = (x) => new Date(x).getTime();
+    const same = (a, b) => a.productId === b.productId && (a.variantLabel || '') === (b.variantLabel || '') && t(a.start) <= t(b.end) && t(b.start) <= t(a.end);
+    const out = [];
+    let cur = line;
+    for (const l of list) {
+      if (same(l, cur)) cur = { ...l, start: t(l.start) <= t(cur.start) ? l.start : cur.start, end: t(l.end) >= t(cur.end) ? l.end : cur.end, quantity: Math.max(Number(l.quantity) || 1, Number(cur.quantity) || 1), merged: true };
+      else out.push(l);
+    }
+    return { list: [...out, cur], merged: !!cur.merged };
+  };
+  const [rentLines, setRentLines] = useState(() => { try { const raw = JSON.parse(localStorage.getItem(rentKey) || '[]'); let acc = []; raw.forEach(l => { acc = mergeRent(acc, l).list; }); return acc; } catch (_) { return []; } });
   useEffect(() => { try { localStorage.setItem(rentKey, JSON.stringify(rentLines)); } catch (_) { /* private mode */ } }, [rentLines, rentKey]);
-  const rentCart = { lines: rentLines, add: (l) => setRentLines(p => [...p, l]), remove: (id) => setRentLines(p => p.filter(x => x.id !== id)) };
+  const rentCart = { lines: rentLines, add: (l) => { const r = mergeRent(rentLines, l); setRentLines(r.list); return r.merged ? 'merged' : 'added'; }, remove: (id) => setRentLines(p => p.filter(x => x.id !== id)) };
   const [rentQuotes, setRentQuotes] = useState({});
   const [rentAgree, setRentAgree] = useState(false);
   const [rentSent, setRentSent] = useState([]);
