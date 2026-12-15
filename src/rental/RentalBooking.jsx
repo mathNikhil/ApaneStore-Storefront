@@ -11,9 +11,30 @@ const toIso = (date, time) => (date && time ? `${date}T${time}:00+05:30` : null)
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const fmt = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
-export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', variantLabel = '', onClose }) {
-  const [sd, setSd] = useState(today()); const [st, setSt] = useState('10:00');
-  const [ed, setEd] = useState(today()); const [et, setEt] = useState('18:00');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const hm = (d) => `${pad(d.getHours())}:00`;
+// Default window: starts at the next full hour, ends 8 hours later.
+const defaultWindow = () => {
+  const a = new Date(); a.setMinutes(0, 0, 0); a.setHours(a.getHours() + 1);
+  const b = new Date(a.getTime() + 8 * 3600 * 1000);
+  return { sd: ymd(a), st: hm(a), ed: ymd(b), et: hm(b) };
+};
+const imgUrl = (i) => (typeof i === 'string' ? i : i && (i.url || i.preview || i.src)) || '';
+
+export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', initialVariationId, initialSizeId, onClose }) {
+  const w0 = useMemo(defaultWindow, []);
+  const [sd, setSd] = useState(w0.sd); const [st, setSt] = useState(w0.st);
+  const [ed, setEd] = useState(w0.ed); const [et, setEt] = useState(w0.et);
+  const variations = product.variations || [];
+  const [varId, setVarId] = useState(initialVariationId || (variations[0] && variations[0].id));
+  const variation = variations.find(v => v.id === varId) || variations[0];
+  const sizes = (variation && variation.sizes) || [];
+  const [sizeId, setSizeId] = useState(initialSizeId || (sizes[0] && sizes[0].id));
+  const size = sizes.find(z => z.id === sizeId) || sizes[0];
+  const sizeText = (z) => (z.label || `${z.size || ''}${z.unit ? ' ' + z.unit : ''}`).trim();
+  const variantLabel = [variation && variation.name, size && sizeText(size)].filter(Boolean).join(', ');
+  const pickVariation = (v) => { setVarId(v.id); setSizeId(v.sizes && v.sizes[0] && v.sizes[0].id); };
+  const heroImg = imgUrl((variation && variation.image) || (product.images || [])[0]);
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState('');
   const [agree, setAgree] = useState(false);
@@ -65,6 +86,25 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
           <button onClick={onClose} aria-label="Close" className="text-2xl leading-none text-gray-500 px-2">×</button>
         </div>
 
+        {!done && (
+          <div className="mb-3" data-testid="booking-product">
+            {heroImg && <img src={heroImg} alt={product.name} className="w-full h-40 object-cover rounded-xl mb-2" />}
+            {product.description && <p className="text-sm text-gray-600 mb-2">{product.description}</p>}
+            {variations.length > 1 && (
+              <div className="mb-2"><p className="text-xs text-gray-500 mb-1">Variant</p>
+                <div className="flex flex-wrap gap-2">{variations.map(v => (
+                  <button key={v.id} type="button" data-testid="rent-variant" onClick={() => pickVariation(v)} className="px-3 py-1.5 rounded-full text-sm border"
+                    style={v.id === (variation && variation.id) ? { background: primaryColor, color: '#fff', borderColor: primaryColor } : { borderColor: '#d1d5db' }}>{v.name}</button>))}</div></div>
+            )}
+            {sizes.filter(z => sizeText(z)).length > 0 && (
+              <div className="mb-2"><p className="text-xs text-gray-500 mb-1">Size</p>
+                <div className="flex flex-wrap gap-2">{sizes.filter(z => sizeText(z)).map(z => (
+                  <button key={z.id} type="button" data-testid="rent-size" onClick={() => setSizeId(z.id)} className="px-3 py-1.5 rounded-full text-sm border"
+                    style={z.id === (size && size.id) ? { background: primaryColor, color: '#fff', borderColor: primaryColor } : { borderColor: '#d1d5db' }}>{sizeText(z)}</button>))}</div></div>
+            )}
+          </div>
+        )}
+
         {done ? (
           <div>
             <div className="rounded-xl p-4 mb-3" style={{ background: `${primaryColor}12` }}>
@@ -73,11 +113,6 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
             </div>
             <p className="text-sm text-gray-600 mb-3">{fmt(done.requested_start)} to {fmt(done.requested_end)}</p>
             <button onClick={onClose} className="w-full py-2.5 rounded-lg font-semibold text-white" style={{ background: primaryColor }}>Done</button>
-          </div>
-        ) : !loggedIn ? (
-          <div>
-            <p className="text-sm text-gray-700 mb-3">Please log in to send a rental request.</p>
-            <button onClick={() => { onClose(); ctx.requireLogin && ctx.requireLogin(); }} className="w-full py-2.5 rounded-lg font-semibold text-white" style={{ background: primaryColor }}>Log in</button>
           </div>
         ) : (
           <>
@@ -96,7 +131,7 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
               <span className="text-[11px] text-gray-400 ml-auto">Times are India time</span>
             </div>
 
-            {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
+            {loggedIn && err && <p className="text-sm text-red-600 mb-2">{err}</p>}
 
             {quote && (
               <div className="rounded-xl border border-gray-200 p-3 mb-3 text-sm">
@@ -119,9 +154,15 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
               </label>
             ) : null}
 
-            <button disabled={!canSend} onClick={send} className="w-full py-2.5 rounded-lg font-semibold text-white disabled:opacity-50" style={{ background: primaryColor }}>
-              {busy ? 'Sending…' : 'Send rental request'}
-            </button>
+            {loggedIn ? (
+              <button disabled={!canSend} onClick={send} className="w-full py-2.5 rounded-lg font-semibold text-white disabled:opacity-50" style={{ background: primaryColor }}>
+                {busy ? 'Sending…' : 'Send rental request'}
+              </button>
+            ) : (
+              <button data-testid="booking-login" onClick={() => { onClose(); ctx.requireLogin && ctx.requireLogin(); }} className="w-full py-2.5 rounded-lg font-semibold text-white" style={{ background: primaryColor }}>
+                Log in to get the price and send request
+              </button>
+            )}
             <p className="text-[11px] text-gray-400 mt-2 text-center">The store confirms your request. You pay only after they confirm.</p>
           </>
         )}

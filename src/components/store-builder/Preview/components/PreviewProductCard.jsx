@@ -35,19 +35,17 @@ const PreviewProductCard = ({
   const rent = rentalInfo(product, rentalCtx);
   const [rentOpen, setRentOpen] = useState(false);
   const rentModal = rentOpen && rent.canRent && (
-    <RentalBooking product={product} ctx={rentalCtx} primaryColor={brandColors?.primary} variantLabel={variantLabel} onClose={() => setRentOpen(false)} />
+    <RentalBooking product={product} ctx={rentalCtx} primaryColor={brandColors?.primary} initialVariationId={selectedVariation && selectedVariation.id} initialSizeId={selectedSize && selectedSize.id} onClose={() => setRentOpen(false)} />
   );
   // Buy | Rent: tapping either opens the product view on that side. A rent-only product just has Rent.
   const openQuick = () => setQuickViewOpen(true);
   const openRentFromModal = () => {
     setQuickViewOpen(false);
-    // Logged-out customer: go straight to the login screen instead of an empty booking sheet
-    if (rentalCtx && !rentalCtx.customerToken && rentalCtx.requireLogin) { rentalCtx.requireLogin(); return; }
     setRentOpen(true);
   };
   const pri = brandColors?.primary || '#006d2f';
   const rentButton = rent.canRent && (rent.rentOnly ? (
-    <button type="button" data-testid="rent-only-btn" onClick={(e) => { e.stopPropagation(); openQuick(); }}
+    <button type="button" data-testid="rent-only-btn" onClick={(e) => { e.stopPropagation(); setRentOpen(true); }}
       className="w-full mt-2 py-2 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
       style={{ background: brandColors?.button || pri, color: brandColors?.buttonLabel || '#fff' }}>
       Rent
@@ -57,7 +55,7 @@ const PreviewProductCard = ({
       <button type="button" data-testid="split-buy" onClick={(e) => { e.stopPropagation(); openQuick(); }}
         className="flex-1 py-2 font-semibold text-sm transition-opacity hover:opacity-90"
         style={{ background: brandColors?.button || pri, color: brandColors?.buttonLabel || '#fff' }}>Buy</button>
-      <button type="button" data-testid="split-rent" onClick={(e) => { e.stopPropagation(); openQuick(); }}
+      <button type="button" data-testid="split-rent" onClick={(e) => { e.stopPropagation(); setRentOpen(true); }}
         className="flex-1 py-2 font-semibold text-sm transition-opacity hover:opacity-90"
         style={{ background: '#fff', color: pri }}>Rent</button>
     </div>
