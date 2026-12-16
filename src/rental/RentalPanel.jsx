@@ -103,7 +103,7 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
       <div className="text-[11px] text-gray-500 mb-1 space-y-1" data-testid="handover-notes">
         {handoverNotes(ctx.settings).map((t, i) => <p key={i}>{t}</p>)}
       </div>
-      {!loggedIn && <p className="text-[11px] text-gray-400 mt-1">The price is shown once you are logged in. Add to cart now and log in when you send the request.</p>}
+      {!loggedIn && <p className="text-[11px] text-gray-400 mt-1">You can add this to your cart without logging in. You will log in when you send the request.</p>}
     </div>
   );
 });
