@@ -232,7 +232,7 @@ const QuickOrderRow = ({
 }) => {
   const mobile = device === 'mobile';
   const images = imgUrls(product);
-  const stockOf = (id) => (id && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
+  const stockOf = (id) => (id && product?.rental?.mode !== 'rent' && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
   const sizeOOS = (id) => { const st = stockOf(id); return st !== null && st <= 0; };
   // Start on the first size that can actually be bought
   const firstBuyable = (sizes) => (sizes || []).find((s) => !sizeOOS(s.id)) || (sizes || [])[0] || null;
@@ -591,7 +591,7 @@ const BentoTile = ({
   zoomEnabled, autoOpen, applicableCoupons, dense, autoSlide, onProductOpen, onProductClose,
 }) => {
   const images = imgUrls(product);
-  const stockOf = (id) => (id && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
+  const stockOf = (id) => (id && product?.rental?.mode !== 'rent' && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
   const sizeOOS = (id) => { const st = stockOf(id); return st !== null && st <= 0; };
   const firstBuyable = (sizes) => (sizes || []).find((s) => !sizeOOS(s.id)) || (sizes || [])[0] || null;
   const [vId, setVId] = useState(() => {

@@ -7,6 +7,7 @@ import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
 import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
 import { useRental, rentalInfo } from '../../../../rental/RentalContext';
 import RentalPanel from '../../../../rental/RentalPanel';
+import { useStockInfo, buyNote } from '../../../../rental/stockInfo';
 
 const PreviewProductCard = ({
   product,
@@ -65,7 +66,9 @@ const PreviewProductCard = ({
     if (!sizeId || Object.keys(stockMap).length === 0) return null; // null = no inventory data
     return stockMap[String(sizeId)] ?? null;
   };
+  const stockInfo = useStockInfo();
   const isSizeOutOfStock = (sizeId) => {
+    if (rent.rentOnly || rentMode) return false; // rent stock is a separate pool, counted from rental units
     const stock = getSizeStock(sizeId);
     return stock !== null && stock <= 0;
   };
@@ -373,6 +376,7 @@ const PreviewProductCard = ({
                       );
                     })}
                   </div>
+                  {!rentMode && !rent.rentOnly && selectedSize && (() => { const n = buyNote(stockInfo, product.id, getSizeStock(selectedSize.id)); return n ? <p className="text-xs mt-1.5 font-semibold" data-testid="buy-low-note" style={{ color: '#b45309' }}>{n}</p> : null; })()}
                 </div>
               )}
               {rent.canRent && !rent.rentOnly && !rentMode && rent.fromLabel && <p className="text-xs mt-3" data-testid="modal-rent-hint" style={{ color: fontBodyColor }}>Rent: {rent.fromLabel}</p>}
@@ -628,6 +632,7 @@ const PreviewProductCard = ({
               })}
             </div>
           )}
+          {!rentMode && !rent.rentOnly && selectedSize && (() => { const n = buyNote(stockInfo, product.id, getSizeStock(selectedSize.id)); return n ? <p className="text-xs font-semibold" data-testid="buy-low-note-card" style={{ color: '#b45309' }}>{n}</p> : null; })()}
 
           {/* Coupon banner */}
           {bestCouponLabel && (
@@ -693,7 +698,7 @@ const PreviewProductCard = ({
         style={{ backgroundColor: brandColors.background || '#FFFFFF' }}
         onClick={handleCardImageClick}
       >
-        {isProductOutOfStock && (
+        {isProductOutOfStock && !rent.canRent && (
           <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full text-xs font-bold text-white" style={{ backgroundColor: '#dc2626' }}>Out of Stock</div>
         )}
         {images.length > 0 ? (

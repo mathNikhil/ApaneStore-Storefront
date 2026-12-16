@@ -17,6 +17,7 @@ async function call(storeId, path, token, method = 'GET', body) {
 }
 
 export const rentalApi = {
+  availability: (storeId) => call(storeId, '/availability', null),
   quote: (storeId, token, p) => call(storeId, '/quote', token, 'POST', p),
   create: (storeId, token, p) => call(storeId, '', token, 'POST', p),
   mine: (storeId, token) => call(storeId, '/mine', token),

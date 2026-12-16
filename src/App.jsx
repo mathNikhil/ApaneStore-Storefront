@@ -5,6 +5,8 @@ import { publicStoreAPI, API_BASE_URL } from './services/api';
 import { parseProductIdFromPath } from './utils/productSlug';
 import StaffCounter from './components/store-builder/Preview/StaffCounter';
 import { parseProfileSlug } from './utils/profilePages';
+import { setStockInfo } from './rental/stockInfo';
+import { rentalApi } from './rental/rentalApi';
 
 const mapConfigToBuilderData = (config) => ({
   ...config,
@@ -45,6 +47,13 @@ function App() {
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [lookupKey, setLookupKey] = useState(null);
   const [staffLogin, setStaffLogin] = useState(false);
+  // Rent availability (only options that are low or out are listed). Failure just means no notes are shown.
+  useEffect(() => {
+    if (!store || store.store_type !== 'rental' || !store.id) return;
+    let off = false;
+    rentalApi.availability(store.id).then((d) => { if (!off) setStockInfo({ rent: d || {} }); }).catch(() => {});
+    return () => { off = true; };
+  }, [store && store.id, store && store.store_type]);
   useEffect(() => {
     if (!lookupKey) return;
     fetch(`${API_BASE_URL}/api/store-admin/staff-login-options?subdomain=${encodeURIComponent(lookupKey)}`)
@@ -128,6 +137,7 @@ function App() {
     if (cached && cached.catalog) {
       setStore(merge(cached.shell, cached.catalog));
       setStockMap(cached.catalog.stockMap || {});
+      setStockInfo({ buyThresholds: cached.catalog.buyThresholds || {}, defaultBuy: cached.catalog.defaultBuyThreshold || 10 });
       setCatalogLoaded(true);
       setStatus('ready');
       showedCache = true;
@@ -151,6 +161,7 @@ function App() {
         setStore(merge(result.data, catalog));
         if (catalog) {
           setStockMap(catalog.stockMap || {});
+          setStockInfo({ buyThresholds: catalog.buyThresholds || {}, defaultBuy: catalog.defaultBuyThreshold || 10 });
           writeCache(result.data, catalog);
         }
         setCatalogLoaded(true);
