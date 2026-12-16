@@ -4,6 +4,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, use
 import { durationText, returnBy } from './duration';
 import { rentalApi } from './rentalApi';
 import RentDetails from './RentDetails';
+import AvailabilityCalendar from './AvailabilityCalendar';
 import { handoverNotes } from './handover';
 import { useStockInfo, rentNote } from './stockInfo';
 
@@ -76,7 +77,10 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
     <div data-testid="rent-panel">
       <RentDetails product={product} color={primaryColor} fontColor={fontColor} bodyColor={bodyColor} compact />
       {stockNote && <p className="text-sm font-semibold mt-2" data-testid="rent-stock-note" style={{ color: stockNote.tone === 'bad' ? '#b91c1c' : '#b45309' }}>{stockNote.text}</p>}
-      <div className="grid grid-cols-2 gap-2 mt-3 mb-3">
+      <div className="mt-3" />
+      <AvailabilityCalendar storeId={ctx.storeId} productId={product.id} variantKey={variantKey} quantity={qty} startDate={sd} endDate={ed} color={primaryColor}
+        onPick={({ start: a, end: b }) => { setSd(a); setEd(b); }} />
+      <div className="grid grid-cols-2 gap-2 mb-3">
         <div><label className="text-xs text-gray-500">Start date</label><input type="date" className={field} value={sd} min={ymd(new Date())} onChange={(e) => { setSd(e.target.value); if (e.target.value > ed) setEd(e.target.value); }} /></div>
         <div><label className="text-xs text-gray-500">Start time</label><input type="time" className={field} value={st} onChange={(e) => setSt(e.target.value)} /></div>
         <div><label className="text-xs text-gray-500">End date</label><input type="date" className={field} value={ed} min={sd} onChange={(e) => setEd(e.target.value)} /></div>
