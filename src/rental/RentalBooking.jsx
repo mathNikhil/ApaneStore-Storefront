@@ -1,5 +1,6 @@
 // Booking window for one product: pick start and end (date + time), see the price build up, send the request.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { durationText, returnBy } from './duration';
 import ReactDOM from 'react-dom';
 import { rentalApi } from './rentalApi';
 import RentDetails from './RentDetails';
@@ -143,7 +144,9 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
 
             {quote && (
               <div className="rounded-xl border border-gray-200 p-3 mb-3 text-sm">
-                <p className="text-gray-600 mb-2">{quote.breakdownText}</p>
+                <p className="font-medium text-gray-800 mb-1" data-testid="rent-duration">{durationText(quote.hours)} · return by {returnBy(quote.end)}</p>
+                <p className="text-xs text-gray-500 mb-1">{quote.breakdownText}</p>
+                {quote.pricingNote && <p className="text-xs text-gray-500 mb-2" data-testid="pricing-note">{quote.pricingNote}</p>}
                 <div className="flex justify-between"><span>Rental</span><span>{money(quote.rentalAmount)}</span></div>
                 {quote.depositAmount > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{money(quote.depositAmount)}</span></div>}
                 <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Due when confirmed</span><span>{money(quote.totalDueAtBooking)}</span></div>

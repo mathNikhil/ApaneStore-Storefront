@@ -1,6 +1,7 @@
 // Rent form that lives inside the product detail view (same layout as Buy): rates, dates, quantity, note, price.
 // The parent owns the Buy | Rent buttons at the bottom and calls ref.submit() when Rent is pressed.
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { durationText, returnBy } from './duration';
 import { rentalApi } from './rentalApi';
 import RentDetails from './RentDetails';
 import { handoverNotes } from './handover';
@@ -91,7 +92,9 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
       {(err || tooShort) && <p className="text-sm text-red-600 mb-2" data-testid="rent-panel-error">{err || `Minimum rental is ${minH} hours. Pick a later end time.`}</p>}
       {quote && (
         <div className="rounded-xl border border-gray-200 p-3 mb-3 text-sm" data-testid="rent-quote">
-          <p className="text-gray-600 mb-2">{quote.breakdownText}</p>
+          <p className="font-medium text-gray-800 mb-1" data-testid="rent-duration">{durationText(quote.hours)} · return by {returnBy(quote.end)}</p>
+          <p className="text-xs text-gray-500 mb-1">{quote.breakdownText}</p>
+          {quote.pricingNote && <p className="text-xs text-gray-500 mb-2" data-testid="pricing-note">{quote.pricingNote}</p>}
           <div className="flex justify-between"><span>Rent{Number(quote.gstAmount) > 0 ? ` + GST ${money(quote.gstAmount)}` : ''}</span><span>{money(quote.rentTotal != null ? quote.rentTotal : quote.rentalAmount)}</span></div>
           {quote.depositAmount > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{money(quote.depositAmount)}</span></div>}
           <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Deposit to pay at handover</span><span>{money(quote.totalDueAtBooking)}</span></div>
