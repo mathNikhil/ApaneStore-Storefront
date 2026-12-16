@@ -57,6 +57,7 @@ const StorefrontApp = ({
   const rentCart = { lines: rentLines, add: (l) => { const r = mergeRent(rentLines, l); setRentLines(r.list); return r.merged ? 'merged' : 'added'; }, remove: (id) => setRentLines(p => p.filter(x => x.id !== id)) };
   const [rentQuotes, setRentQuotes] = useState({});
   const [rentAgree, setRentAgree] = useState(false);
+  const [ordersView, setOrdersView] = useState('buy');
   const [rentSent, setRentSent] = useState([]);
   const [rentMsg, setRentMsg] = useState('');
   const [rentBusy, setRentBusy] = useState(false);
@@ -461,7 +462,13 @@ const StorefrontApp = ({
       case 'orders':
         return (
           <>
-          {rentalCtxValue && <div className="px-4 pt-4"><MyRentals ctx={rentalCtxValue} /></div>}
+          {rentalCtxValue && (
+            <div className="px-4 pt-4 max-w-3xl mx-auto flex gap-2" data-testid="orders-switch">
+              {[['buy', 'Buy'], ['rent', 'Rent']].map(([k, l]) => (
+                <button key={k} onClick={() => setOrdersView(k)} className="px-4 py-1.5 rounded-full text-sm font-semibold border-2 bg-transparent" data-testid={`orders-${k}`}
+                  style={ordersView === k ? { borderColor: builderData?.brand?.colors?.primary || '#006d2f', color: builderData?.brand?.colors?.primary || '#006d2f' } : { borderColor: builderData?.brand?.colors?.secondary || '#d1d5db', color: builderData?.brand?.colors?.fontBody || '#556067' }}>{l}</button>))}
+            </div>)}
+          {rentalCtxValue && ordersView === 'rent' ? <MyRentals ctx={rentalCtxValue} colors={builderData?.brand?.colors || {}} products={storeData?.products} /> : (
           <PreviewOrdersTab
             data={storeData}
             cancelOrder={cancelOrder}
@@ -471,7 +478,7 @@ const StorefrontApp = ({
             customerToken={customerToken}
             storeType={storeData.storeType || 'product'}
             ordersTabName={storeData.cart?.ordersTabName || ''}
-          />
+          />)}
           </>
         );
       case 'profile':
