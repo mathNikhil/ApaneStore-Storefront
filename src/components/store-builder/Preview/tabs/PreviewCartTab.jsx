@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { RentalInfoBox, money as rentMoney } from '../../../../rental/RentalCartSection';
+import { RentalInfoBox, RentalBill, money as rentMoney } from '../../../../rental/RentalCartSection';
 
 // ✅ New brand color system (see design discussion): brand.colors.font
 // replaced by fontHeader (used on heading tags h1-h4) and fontBody (used
@@ -548,22 +548,10 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 </div>
               )}
               <div className="flex justify-between font-bold mt-2 pt-2 border-t">
-                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Order total (pay now)' : 'Total'}</span>
+                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Buy cost' : 'Total'}</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
-              {rental && (
-                <div className="space-y-1 mt-3 pt-3 text-sm border-t" data-testid="pay-rental-summary" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
-                  <div className="flex justify-between"><span>Rental{rental.totals.advance > 0 ? ` (advance ${rentMoney(rental.totals.advance)})` : ''}</span><span>{rentMoney(rental.totals.rental)}</span></div>
-                  {rental.totals.deposit > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{rentMoney(rental.totals.deposit)}</span></div>}
-                  <div className="flex justify-between font-bold mt-2 pt-2 border-t" data-testid="pay-grand-total">
-                    <span>Grand total</span>
-                    <span style={{ color: brand.colors.primary }}>{rentMoney(total + rental.totals.rental + rental.totals.deposit)}</span>
-                  </div>
-                  <div className="flex justify-between text-xs"><span>Pay now for your order</span><span>{rentMoney(total)}</span></div>
-                  <div className="flex justify-between text-xs"><span>Pay when the store confirms your rental</span><span>{rentMoney(rental.totals.due)}</span></div>
-                  {rental.totals.rental - rental.totals.advance > 0 && <div className="flex justify-between text-xs"><span>Rest of the rental, as agreed with the store</span><span>{rentMoney(rental.totals.rental - rental.totals.advance)}</span></div>}
-                </div>
-              )}
+              {rental && <RentalBill totals={rental.totals} buyTotal={total} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
             </div>
           </div>
           {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}
@@ -1326,22 +1314,10 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 </div>
               )}
               <div className="border-t pt-2 flex justify-between font-bold">
-                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Total</span>
+                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Buy cost' : 'Total'}</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
-              {rental && (
-                <div className="space-y-1 pt-2 text-sm border-t" data-testid="combined-bill" style={{ color: brand.colors.fontBody }}>
-                  <div className="flex justify-between"><span>Rental{rental.totals.advance > 0 ? ` (advance ${rentMoney(rental.totals.advance)})` : ''}</span><span>{rentMoney(rental.totals.rental)}</span></div>
-                  {rental.totals.deposit > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{rentMoney(rental.totals.deposit)}</span></div>}
-                  <div className="border-t pt-2 flex justify-between font-bold" data-testid="grand-total">
-                    <span>Grand total</span>
-                    <span style={{ color: brand.colors.primary }}>{rentMoney(total + rental.totals.rental + rental.totals.deposit)}</span>
-                  </div>
-                  <div className="flex justify-between text-xs"><span>Pay now for your order</span><span>{rentMoney(total)}</span></div>
-                  <div className="flex justify-between text-xs"><span>Pay when the store confirms your rental</span><span>{rentMoney(rental.totals.due)}</span></div>
-                  {rental.totals.rental - rental.totals.advance > 0 && <div className="flex justify-between text-xs"><span>Rest of the rental, as agreed with the store</span><span>{rentMoney(rental.totals.rental - rental.totals.advance)}</span></div>}
-                </div>
-              )}
+              {rental && <RentalBill totals={rental.totals} buyTotal={total} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
             </div>
           </div>
           {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}

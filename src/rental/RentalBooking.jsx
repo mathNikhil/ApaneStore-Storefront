@@ -146,7 +146,6 @@ export default function RentalBooking({ product, ctx, primaryColor = '#006d2f', 
                 <p className="text-gray-600 mb-2">{quote.breakdownText}</p>
                 <div className="flex justify-between"><span>Rental</span><span>{money(quote.rentalAmount)}</span></div>
                 {quote.depositAmount > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{money(quote.depositAmount)}</span></div>}
-                {quote.advanceAmount > 0 && <div className="flex justify-between text-gray-500"><span>Advance included in rental</span><span>{money(quote.advanceAmount)}</span></div>}
                 <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Due when confirmed</span><span>{money(quote.totalDueAtBooking)}</span></div>
                 {quote.lateFeePerDay > 0 && <p className="text-xs text-gray-500 mt-2">Late return: {money(quote.lateFeePerDay)} per day after {quote.graceHours} hours.</p>}
                 {!quote.available && <p className="text-sm text-red-600 mt-2">Not available for these dates. Try different dates.</p>}

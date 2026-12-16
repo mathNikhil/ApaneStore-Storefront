@@ -43,7 +43,7 @@ const StorefrontApp = ({
   // A different variant or size stays its own line with its own deposit.
   const mergeRent = (list, line) => {
     const t = (x) => new Date(x).getTime();
-    const same = (a, b) => a.productId === b.productId && (a.variantLabel || '') === (b.variantLabel || '') && t(a.start) <= t(b.end) && t(b.start) <= t(a.end);
+    const same = (a, b) => a.productId === b.productId && (a.variantKey || a.variantLabel || '') === (b.variantKey || b.variantLabel || '') && t(a.start) <= t(b.end) && t(b.start) <= t(a.end);
     const out = [];
     let cur = line;
     for (const l of list) {
@@ -528,7 +528,8 @@ const StorefrontApp = ({
   // Rental: only in the live storefront of a rental store whose tenant switched rentals on.
   const buyCount = (storeData?.cart?.items || []).length;
   const onRentQuote = (id, q) => setRentQuotes(p => (p[id] === q || (!p[id] && !q)) ? p : { ...p, [id]: q });
-  const rentTotals = sumLines(rentLines.map(l => effectiveLine(l, rentQuotes[l.id], builderData?.rental)));
+  const rentSettings = { ...(builderData?.rental || {}), gstPercent: storeData?.cart?.enableGST ? (Number(storeData.cart.gstRate) || 0) : 0 };
+  const rentTotals = (sumLines(rentLines.map(l => effectiveLine(l, rentQuotes[l.id], rentSettings))));
   const rentNeedsTerms = !!(builderData?.rental?.terms);
   const rentProblem = () => {
     if (rentNeedsTerms && !rentAgree) return 'Please accept the rental terms to continue.';
@@ -544,7 +545,7 @@ const StorefrontApp = ({
     const first = rentProblem(); if (first) { setRentMsg(first); return first; }
     for (const l of rentLines) {
       try {
-        const q = await rentalApi.quote(storeId, customerToken, { productId: l.productId, start: l.start, end: l.end, quantity: l.quantity });
+        const q = await rentalApi.quote(storeId, customerToken, { productId: l.productId, start: l.start, end: l.end, quantity: l.quantity, variantKey: l.variantKey || '' });
         if (q.available === false) { const m = `${l.name} is not available for these dates. Remove it or change the dates.`; setRentMsg(m); return m; }
       } catch (e) { const m = `${l.name}: ${e.message}`; setRentMsg(m); return m; }
     }
@@ -557,7 +558,7 @@ const StorefrontApp = ({
     const done = [];
     for (const l of [...rentLines]) {
       try {
-        const r = await rentalApi.create(storeId, customerToken, { productId: l.productId, start: l.start, end: l.end, quantity: l.quantity, note: l.note, variantLabel: l.variantLabel });
+        const r = await rentalApi.create(storeId, customerToken, { productId: l.productId, start: l.start, end: l.end, quantity: l.quantity, note: l.note, variantLabel: l.variantLabel, variantKey: l.variantKey || '' });
         done.push(r); rentCart.remove(l.id);
       } catch (e) { setRentMsg(`${l.name}: ${e.message}`); }
     }
@@ -565,7 +566,7 @@ const StorefrontApp = ({
     setRentBusy(false);
   };
   const rentalCtxValue = (builderData?.capabilities?.rent && builderData?.rental?.enabled === true && storeId)
-    ? { enabled: true, storeId, customerToken, settings: builderData.rental, cart: rentCart, goToCart: () => setActiveTab('cart'), requireLogin: () => { setCheckoutNeedsAuth(true); setActiveTab('cart'); } }
+    ? { enabled: true, storeId, customerToken, settings: builderData.rental, cart: rentCart, goToCart: () => setActiveTab('cart'), gstEnabled: !!storeData?.cart?.enableGST, requireLogin: () => { setCheckoutNeedsAuth(true); setActiveTab('cart'); } }
     : null;
 
   return (

@@ -376,7 +376,7 @@ const PreviewProductCard = ({
                 </div>
               )}
               {rent.canRent && !rent.rentOnly && !rentMode && rent.fromLabel && <p className="text-xs mt-3" data-testid="modal-rent-hint" style={{ color: fontBodyColor }}>Rent: {rent.fromLabel}</p>}
-              {rentMode && <div className="mt-3"><RentalPanel ref={rentPanelRef} product={product} ctx={rentalCtx} variantLabel={variantLabel} primaryColor={primaryColor} fontColor={fontColor} bodyColor={fontBodyColor} onStatus={setRentStatus} /></div>}
+              {rentMode && <div className="mt-3"><RentalPanel ref={rentPanelRef} product={product} ctx={rentalCtx} variantLabel={variantLabel} variantKey={selectedVariation && selectedSize ? `${selectedVariation.id}:${selectedSize.id}` : ''} primaryColor={primaryColor} fontColor={fontColor} bodyColor={fontBodyColor} onStatus={setRentStatus} /></div>}
               </>
             </div>
             {!rent.canRent && <button onClick={handleAddToCartFromModal} disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
