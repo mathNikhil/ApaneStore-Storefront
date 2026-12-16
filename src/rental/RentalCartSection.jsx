@@ -53,7 +53,7 @@ export function RentalBill({ totals, buyTotal = null, testId = 'combined-bill', 
         <div className="border-t mt-2 pt-2 space-y-1" data-testid="pay-today-box">
           <div className="flex justify-between" style={green}><span>Buy cost</span><span>{money(buyTotal)}</span></div>
           {totals.deposit > 0 && <div className="flex justify-between" style={green} data-testid="pay-at-confirm"><span>Security deposit (refundable)</span><span>{money(totals.deposit)}</span></div>}
-          <div className="flex justify-between font-bold text-lg pt-1" style={green} data-testid="grand-total"><span>Grand total (pay today)</span><span>{money(payToday(buyTotal, totals))}</span></div>
+          <div className="flex justify-between font-bold text-lg pt-1" style={green} data-testid="grand-total"><span>Grand total</span><span>{money(payToday(buyTotal, totals))}</span></div>
         </div>
       ) : totals.deposit > 0 && (
         <div className="flex justify-between pt-2 font-semibold" data-testid="pay-at-confirm"><span>Security deposit (refundable)</span><span>{money(totals.deposit)}</span></div>
