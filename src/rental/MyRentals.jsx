@@ -10,7 +10,7 @@ const LABEL = {
   dispatched: ['On the way to you', '#1d4ed8', '#dbeafe'], delivered: ['Delivered', '#1d4ed8', '#dbeafe'], accepted: ['With you', '#1d4ed8', '#dbeafe'],
   return_requested: ['Return requested', '#b45309', '#fef3c7'], return_in_transit: ['Return on the way', '#b45309', '#fef3c7'],
   returned: ['Returned', '#047857', '#d1fae5'], inspection: ['Being checked', '#6d28d9', '#ede9fe'],
-  refund_initiated: ['Refund on the way', '#047857', '#d1fae5'], refund_paid: ['Refund paid', '#047857', '#d1fae5'], closed: ['Closed', '#4b5563', '#e5e7eb'],
+  refund_initiated: ['Refund initiated', '#b45309', '#fef3c7'], refund_paid: ['Balance transferred', '#047857', '#d1fae5'], closed: ['Closed', '#4b5563', '#e5e7eb'],
 };
 const ALL_MODES = { pickup: ['pickup', 'Store collects it from me'], courier: ['courier', 'I send it by courier'], dropoff: ['dropoff', 'I drop it at the store'] };
 // Return options follow the store's handover setting: store pickup -> drop at store, we deliver and collect -> store collects, customer pays courier -> courier.
@@ -32,6 +32,73 @@ const imageOf = (products, id) => {
   }
   return '';
 };
+
+
+const sumKind = (ledger, kind, only) => (ledger || []).filter(l => l.kind === kind && (!only || l.status === only)).reduce((a, l) => a + Number(l.amount), 0);
+const mask = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 8, fontSize: 14, width: '100%', boxSizing: 'border-box' };
+
+// Refund stage: full breakup of the deposit, and where the customer wants the balance sent.
+function RefundBox({ r, ctx, primary, body, head, onSaved }) {
+  const ledger = r.ledger || [];
+  const deposit = sumKind(ledger, 'deposit', 'received');
+  const rent = sumKind(ledger, 'rent'), late = sumKind(ledger, 'late_fee'), dmg = sumKind(ledger, 'deduction');
+  const refund = sumKind(ledger, 'refund'), owed = sumKind(ledger, 'balance');
+  const initiated = r.status === 'refund_initiated';
+  const saved = r.refund_details;
+  const [edit, setEdit] = useState(false);
+  const [m, setM] = useState('upi');
+  const [f, setF] = useState({ upiId: '', accountHolder: '', bankName: '', accountNumber: '', ifsc: '' });
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const save = async () => {
+    setBusy(true); setErr('');
+    try { await rentalApi.refundDetails(ctx.storeId, ctx.customerToken, r.id, { method: m, ...f }); setEdit(false); onSaved(); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const row = (l, v, strong) => <div className={'flex justify-between text-xs' + (strong ? ' font-bold' : '')} style={{ color: strong ? head : body }}><span>{l}</span><span>{v}</span></div>;
+  return (
+    <div className="mt-3 pt-3 border-t border-[#f2f4f7] space-y-1" data-testid="refund-box">
+      <p className="text-sm font-bold" style={{ color: head }}>{initiated ? 'Your deposit balance' : 'Balance transferred'}</p>
+      {row('Security deposit paid', money(deposit))}
+      {rent > 0 && row('Rent + GST', '− ' + money(rent))}
+      {late > 0 && row('Late fee', '− ' + money(late))}
+      {dmg > 0 && row('Damage charges', '− ' + money(dmg))}
+      {refund > 0 && row(initiated ? 'Balance to be transferred to you' : 'Balance transferred to you', money(refund), true)}
+      {owed > 0 && row('Still to pay to the store', money(owed), true)}
+      {refund > 0 && initiated && (
+        <div className="pt-2">
+          {saved && !edit ? (
+            <div className="text-xs rounded-lg bg-gray-50 border border-gray-200 p-2" style={{ color: body }} data-testid="refund-saved">
+              <p className="font-semibold" style={{ color: head }}>Transfer details shared</p>
+              {saved.method === 'upi' ? <p>UPI: {saved.upi}</p> : <p>{saved.holder}, {saved.bankName}, a/c {saved.account}, IFSC {saved.ifsc}</p>}
+              <button type="button" className="underline mt-1" onClick={() => setEdit(true)}>Change details</button>
+            </div>
+          ) : (
+            <div className="space-y-2" data-testid="refund-form">
+              <p className="text-xs font-semibold" style={{ color: head }}>Where should we send your {money(refund)}?</p>
+              <div className="flex gap-2">
+                {[['upi', 'UPI'], ['bank', 'Bank account']].map(([k, l]) => <button key={k} type="button" onClick={() => setM(k)} className="px-3 py-1 text-xs font-semibold rounded-full border-2 bg-transparent" style={m === k ? { borderColor: primary, color: primary } : { borderColor: '#d1d5db', color: body }}>{l}</button>)}
+              </div>
+              {m === 'upi'
+                ? <input style={mask} placeholder="UPI ID, like name@bank" value={f.upiId} onChange={set('upiId')} data-testid="rf-upi" autoComplete="off" />
+                : (<>
+                  <input style={mask} placeholder="Account holder name" value={f.accountHolder} onChange={set('accountHolder')} data-testid="rf-holder" autoComplete="off" />
+                  <input style={mask} placeholder="Bank name" value={f.bankName} onChange={set('bankName')} data-testid="rf-bank" autoComplete="off" />
+                  <input style={mask} placeholder="Account number" inputMode="numeric" value={f.accountNumber} onChange={set('accountNumber')} data-testid="rf-acc" autoComplete="off" />
+                  <input style={mask} placeholder="IFSC code" value={f.ifsc} onChange={(e) => setF({ ...f, ifsc: e.target.value.toUpperCase() })} data-testid="rf-ifsc" autoComplete="off" />
+                </>)}
+              {err && <p className="text-xs text-red-600">{err}</p>}
+              <div className="flex gap-2">
+                <button type="button" disabled={busy} onClick={save} className="px-3 py-1.5 text-xs font-semibold rounded-lg text-white" style={{ background: primary }} data-testid="rf-save">Share details</button>
+                {saved && <button type="button" className="text-xs underline" style={{ color: body }} onClick={() => setEdit(false)}>Cancel</button>}
+              </div>
+            </div>)}
+        </div>)}
+      {!initiated && saved && refund > 0 && <p className="text-xs pt-1" style={{ color: body }}>Sent to {saved.method === 'upi' ? 'UPI ' + saved.upi : saved.holder + ', ' + saved.bankName + ' a/c ' + saved.account}</p>}
+    </div>
+  );
+}
 
 export default function MyRentals({ ctx, colors = {}, products = null }) {
   const [rows, setRows] = useState(null);
@@ -106,6 +173,7 @@ export default function MyRentals({ ctx, colors = {}, products = null }) {
                     <span style={{ color: body }}>Pay at return</span><span style={{ color: primary }}>{money(rent + gst)}</span>
                   </div>
                 </div>
+                {['refund_initiated', 'refund_paid'].includes(r.status) && r.ledger && <RefundBox r={r} ctx={ctx} primary={primary} body={body} head={head} onSaved={load} />}
                 {r.status === 'declined' && r.decline_reason && <p className="text-xs text-red-600 mt-2">Reason: {r.decline_reason}</p>}
                 {r.is_overdue && <p className="text-xs font-semibold text-red-600 mt-2">Overdue. A late fee of {money(r.late_fee_per_day * r.quantity)} per day applies until you hand it back.</p>}
                 {r.status === 'dispatched' && <p className="text-xs mt-2" style={{ color: body }}>Dispatched. You can confirm once it reaches you.</p>}
