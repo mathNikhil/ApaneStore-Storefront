@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { customerOrderAPI, customerProfileAPI } from '../../../../services/api';
+import { customerOrderAPI, customerProfileAPI, customerCartAPI } from '../../../../services/api';
 
 // Helper function to adapt product for preview
 const adaptProductForPreview = (builderProduct) => {
@@ -36,15 +36,33 @@ const adaptProductForPreview = (builderProduct) => {
       name: v.name,
       image: v.image || null,
       imageIndex: v.imageIndex !== undefined ? v.imageIndex : null,
-      sizes: (v.sizes || []).map(s => ({
-        id: s.id,
-        label: `${s.size}${s.unit}`,
-        size: s.size,
-        unit: s.unit,
-        price: s.price
-      }))
+      sizes: (v.sizes || []).map(s => {
+        // For service stores: s.size = staff name (or "All Staff"), s.unit = duration in mins
+        // For product stores: s.size = size value (e.g. "M"), s.unit = unit (e.g. "kg")
+        const isServiceSize = s.unit && isNaN(Number(s.unit)) === false && Number(s.unit) > 0 && isNaN(parseInt(s.size)) === false
+          ? false  // legacy: size is numeric duration
+          : s.unit && !isNaN(Number(s.unit)) && Number(s.unit) > 0 && isNaN(parseInt(s.size));
+        // Detect service row: unit is a positive number (duration mins) and size is text (staff name or "All Staff")
+        const durationMins = parseInt(s.unit);
+        const isServiceRow = !isNaN(durationMins) && durationMins > 0 && isNaN(parseInt(s.size));
+        let label;
+        if (isServiceRow) {
+          const staffPart = (!s.size || s.size === 'All Staff') ? 'All Staff' : s.size;
+          label = `${staffPart} • ${durationMins} mins`;
+        } else {
+          label = `${s.size}${s.unit ? ' ' + s.unit : ''}`;
+        }
+        return {
+          id: s.id,
+          label,
+          size: s.size,
+          unit: s.unit,
+          price: s.price
+        };
+      })
     })),
     discount: builderProduct.discount || 0,
+    gstRate: builderProduct.gstRate ?? null,
     bulkPricing: builderProduct.bulkPricing || false,
     rental: builderProduct.rental || undefined,
     isPreview: true
@@ -71,6 +89,22 @@ const ORDER_STATUS_TEXT = {
   out_for_delivery: 'Out for Delivery',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
+  // Service / appointment statuses
+  in_progress: 'In Progress',
+  completed: 'Completed',
+  no_show: 'Missed Appointment',
+};
+
+// Service stores use appointment-appropriate labels for all statuses
+const SERVICE_STATUS_TEXT = {
+  pending: 'Booking Placed',
+  confirmed: 'Appointment Confirmed',
+  processing: 'In Progress',
+  in_progress: 'In Progress',
+  delivered: 'Session Complete',
+  completed: 'Session Complete',
+  cancelled: 'Booking Cancelled',
+  no_show: 'Missed Appointment',
 };
 
 const formatAddressLine = (addr) => {
@@ -83,7 +117,7 @@ const formatAddressLine = (addr) => {
 export const usePreviewData = (builderData, storeId, customerToken) => {
   const [storeData, setStoreData] = useState({
     brand: {
-      name: '',
+      name: 'Organic Flour Co.',
       tagline: '',
       logo: null,
       colors: {
@@ -103,11 +137,13 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     },
     products: [],
     categories: [],
-    addToCartLabel: 'Add to Cart',
     // Store-wide display settings (Step 2, applies to every product)
     settings: {
-      enableImageZoom: true,
-      listingLayout: builderData.listingLayout || 'classic',
+      enableImageZoom: builderData.enableImageZoom !== false,
+      categoryImageSize: builderData.settings?.categoryImageSize || builderData.categoryImageSize || 'S',
+      categoryImageShape: builderData.settings?.categoryImageShape || builderData.categoryImageShape || 'circle',
+      autoSlideProductImages: builderData.settings?.autoSlideProductImages || builderData.autoSlideProductImages || false,
+      listingLayout: builderData.settings?.listingLayout || builderData.listingLayout || 'classic',
     },
     banner: {
       image: null,
@@ -133,11 +169,14 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
       showDeliveryMessage: true,
       enableGST: true,
       gstRate: 5,
+      gstNumber: '',
       tabName: 'Cart',
       ordersTabName: 'Orders',
       taxLabel: 'GST',
       showGSTBreakdownCart: true,
       showGSTBreakdownCheckout: true,
+      deliveryZones: [],
+      dineInLocations: [],
     },
     // Real orders placed during this preview session (starts empty on purpose —
     // no mock/random orders, so the tenant sees exactly what a customer would).
@@ -185,6 +224,8 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     },
     // Step 4: payment methods available at checkout
     payment: {
+      cashfreeEnabled: builderData.cashfreeEnabled ?? builderData.payment?.cashfreeEnabled ?? false,
+      stripeEnabled: builderData.stripeEnabled ?? builderData.payment?.stripeEnabled ?? false,
       codEnabled: true,
       upiEnabled: true,
       cardEnabled: false,
@@ -193,6 +234,8 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
       upiAppName: '',
       showQRCode: true,
       showUPIId: true,
+      partialPaymentEnabled: builderData.partialPaymentEnabled ?? false,
+      partialPaymentPercent: builderData.partialPaymentPercent ?? 10,
       defaultPayment: 'cod',
     },
     // Step 6: order cancellation + status-tracker display rules
@@ -219,7 +262,6 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     },
     storeType: 'product',
     booking: {},
-    rental: {},
   });
 
   useEffect(() => {
@@ -267,13 +309,16 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
             products: (cat.products || []).filter(p => !p._archived).map(adaptProductForPreview)
           })).filter(cat => cat.products.length > 0) : prev.categories,
         products: builderData.categories ? builderData.categories.flatMap(cat => (cat.products || []).filter(p => !p._archived)).map(adaptProductForPreview) : prev.products,
-        addToCartLabel: builderData.products?.addToCartLabel || builderData.addToCartLabel || 'Add to Cart',
+        addToCartLabel: builderData.addToCartLabel || builderData.products?.addToCartLabel || prev.addToCartLabel || 'Add to Cart',
         settings: {
           ...prev.settings,
           enableImageZoom: builderData.enableImageZoom !== false,
-          categoryImageShape: builderData.categoryImageShape || 'circle',
-          categoryImageSize: builderData.categoryImageSize || 'S',
-          listingLayout: builderData.listingLayout || 'classic',
+          // Read the settings whether they arrive nested (settings.x) or flat (x), so the
+          // live storefront and the builder preview can never drift apart again.
+          categoryImageSize: builderData.settings?.categoryImageSize || builderData.categoryImageSize || prev.settings?.categoryImageSize || 'S',
+          categoryImageShape: builderData.settings?.categoryImageShape || builderData.categoryImageShape || prev.settings?.categoryImageShape || 'circle',
+          autoSlideProductImages: (builderData.settings?.autoSlideProductImages ?? builderData.autoSlideProductImages ?? prev.settings?.autoSlideProductImages) || false,
+          listingLayout: builderData.settings?.listingLayout || builderData.listingLayout || prev.settings?.listingLayout || 'classic',
         },
         cart: {
           ...prev.cart,
@@ -286,11 +331,14 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
           showDeliveryMessage: builderData.showDeliveryMessage ?? prev.cart.showDeliveryMessage,
           enableGST: builderData.enableGST ?? prev.cart.enableGST,
           gstRate: Number(builderData.gstRate) ?? prev.cart.gstRate,
+          gstNumber: builderData.gstNumber ?? prev.cart.gstNumber,
+          tabName: builderData.tabName || prev.cart.tabName,
+          ordersTabName: builderData.ordersTabName || builderData.order?.ordersTabName || prev.cart.ordersTabName,
           taxLabel: builderData.taxLabel || prev.cart.taxLabel,
           showGSTBreakdownCart: builderData.showGSTBreakdownCart ?? prev.cart.showGSTBreakdownCart,
           showGSTBreakdownCheckout: builderData.showGSTBreakdownCheckout ?? prev.cart.showGSTBreakdownCheckout,
-          tabName: builderData.tabName || prev.cart.tabName,
-          ordersTabName: builderData.ordersTabName || prev.cart.ordersTabName,
+          deliveryZones: builderData.deliveryZones || builderData.cart?.deliveryZones || prev.cart.deliveryZones || [],
+          dineInLocations: builderData.dineInLocations || builderData.cart?.dineInLocations || prev.cart.dineInLocations || [],
         },
         // ============================================
         // STEP 7: PROFILE DATA (About Us / Support Details)
@@ -347,6 +395,10 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
           showQRCode: builderData.showQRCode ?? prev.payment.showQRCode,
           showUPIId: builderData.showUPIId ?? prev.payment.showUPIId,
           defaultPayment: builderData.defaultPayment || prev.payment.defaultPayment,
+          cashfreeEnabled: builderData.cashfreeEnabled ?? builderData.payment?.cashfreeEnabled ?? prev.payment.cashfreeEnabled,
+          stripeEnabled: builderData.stripeEnabled ?? builderData.payment?.stripeEnabled ?? prev.payment.stripeEnabled,
+          partialPaymentEnabled: builderData.partialPaymentEnabled ?? prev.payment.partialPaymentEnabled ?? false,
+          partialPaymentPercent: builderData.partialPaymentPercent ?? prev.payment.partialPaymentPercent ?? 10,
         },
         // ============================================
         // STEP 6: ORDER TRACKER / CANCELLATION CONFIG
@@ -368,10 +420,41 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
         return: builderData.return ? { ...prev.return, ...builderData.return } : prev.return,
         storeType: builderData.storeType || prev.storeType || 'product',
         booking: builderData.booking || prev.booking || {},
-        rental: builderData.rental || prev.rental || {},
       }));
     }
   }, [builderData]);
+
+  // ============================================
+  // LOAD CART FROM BACKEND on mount / login
+  // ============================================
+  useEffect(() => {
+    if (!storeId || !customerToken) return;
+    customerCartAPI.getCart(storeId, customerToken)
+      .then(result => {
+        const items = result?.data?.items;
+        if (Array.isArray(items) && items.length > 0) {
+          setStoreData(prev => ({
+            ...prev,
+            cart: { ...prev.cart, items },
+          }));
+        }
+      })
+      .catch(() => {}); // fail silently — customer just gets empty cart
+  }, [storeId, customerToken]);
+
+  // ============================================
+  // AUTO-SAVE CART — persists cart to backend on every change
+  // Only saves when customer is logged in (token exists)
+  // ============================================
+  useEffect(() => {
+    if (!storeId || !customerToken) return;
+    const items = storeData.cart?.items || [];
+    // Debounce — wait 800ms after last change before saving
+    const timer = setTimeout(() => {
+      customerCartAPI.saveCart(storeId, customerToken, items).catch(() => {});
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [storeData.cart?.items, storeId, customerToken]);
 
   // ============================================
   // CART FUNCTIONS
@@ -414,11 +497,56 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
               size: size?.size || '',
               unit: size?.unit || '',
               price: parseFloat(size?.price) || 0,
+              gstRate: product.gstRate ?? null,
+              discount: product.discount || 0,
               quantity: 1,
-              image: product.images?.[0]?.url || null,
+              image: (() => {
+                // Use variation's imageIndex to show correct variant image
+                const images = product.images || [];
+                if (variation?.imageIndex != null && images[variation.imageIndex]?.url) {
+                  return images[variation.imageIndex].url;
+                }
+                return images[0]?.url || null;
+              })(),
               discount: product.discount || 0,
               variationId: variationId,
               sizeId: sizeId,
+              // For service stores: size.size = staff name, size.unit = duration (mins)
+              // staffName is "All Staff" when the tenant set no specific staff on this row
+              staffName: (() => {
+                const s = size?.size || '';
+                // If it's a number string it's the old format (duration in size field) — no staff name
+                return isNaN(parseInt(s)) ? s : 'All Staff';
+              })(),
+              // Service booking: duration in minutes
+              // New format: size.unit holds the numeric duration; size.size holds staff name
+              // Legacy format: size.size held the duration as a number string
+              duration: (() => {
+                const fromUnit = parseInt(size?.unit);
+                if (!isNaN(fromUnit) && fromUnit > 0) return fromUnit;
+                const fromSize = parseInt(size?.size);
+                if (!isNaN(fromSize) && fromSize > 0) return fromSize;
+                return product.defaultDuration || 60;
+              })(),
+              selectedSlots: [], // [{ date, startTime, endTime, staffName }, ...]
+              // For "All Staff" service items: per-staff price lookup map
+              // staffSizes = [{name, price, duration}] for named staff rows in this variation
+              // basePrice = the "All Staff" flat rate (fallback when no named row for a staff)
+              staffSizes: (() => {
+                const sName = size?.size || '';
+                const isAll = isNaN(parseInt(sName)) ? sName === 'All Staff' : true;
+                if (!isAll) return null;
+                // Named staff rows (not "All Staff") in this variation
+                return (variation?.sizes || [])
+                  .filter(s => s.size && isNaN(parseInt(s.size)) && s.size !== 'All Staff')
+                  .map(s => ({
+                    name: s.size,
+                    price: parseFloat(s.price) || 0,
+                    duration: parseInt(s.unit) || 60,
+                  }));
+              })(),
+              // Base price = the "All Staff" row price, used as fallback for unlisted staff
+              basePrice: parseFloat(size?.price) || 0,
             }
           ]
         }
@@ -450,6 +578,42 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
           item.id === itemId
             ? { ...item, quantity: newQuantity }
             : item
+        )
+      }
+    }));
+  };
+
+  const updateSlots = (itemId, slots) => {
+    setStoreData(prev => ({
+      ...prev,
+      cart: {
+        ...prev.cart,
+        items: prev.cart.items.map(item =>
+          item.id === itemId ? { ...item, selectedSlots: slots } : item
+        )
+      }
+    }));
+  };
+
+  const updateItemPrice = (itemId, price) => {
+    setStoreData(prev => ({
+      ...prev,
+      cart: {
+        ...prev.cart,
+        items: prev.cart.items.map(item =>
+          item.id === itemId ? { ...item, price } : item
+        )
+      }
+    }));
+  };
+
+  const updateItemStaff = (itemId, selectedStaff) => {
+    setStoreData(prev => ({
+      ...prev,
+      cart: {
+        ...prev.cart,
+        items: prev.cart.items.map(item =>
+          item.id === itemId ? { ...item, selectedStaff } : item
         )
       }
     }));
@@ -640,7 +804,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
   // this is now async and returns {success, order, error} instead of the
   // order object directly, so the checkout screen can show a real success
   // or failure instead of always assuming success after a fixed delay.
-  const placeOrder = async ({ address, paymentMethodId, paymentMethodLabel, customerUpiId, orderType }) => {
+  const placeOrder = async ({ address, paymentMethodId, paymentMethodLabel, customerUpiId, orderType, branchId, branchName, deliveryZone, deliveryCost, isScanOrder, walkInCustomerName, walkInCustomerMobile, dineInCustomerName, dineInCustomerMobile, couponCode, discountAmount }) => {
     const items = storeData.cart.items;
     if (items.length === 0) return { success: false, error: 'Your cart is empty' };
     if (!storeId || !customerToken) {
@@ -657,6 +821,9 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
       productId: item.productId,
       variationId: item.variationId,
       sizeId: item.sizeId,
+      image: item.image || null,
+      selectedSlots: item.selectedSlots || [],
+      duration: item.duration || null,
     }));
 
     try {
@@ -667,13 +834,28 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
         customerUpiId,
         orderType: orderType || 'delivery',
         subtotal: parseFloat(totals.subtotal),
-        deliveryCharge: parseFloat(totals.delivery),
+        deliveryCharge: deliveryCost !== undefined ? parseFloat(deliveryCost) : parseFloat(totals.delivery),
         taxAmount: parseFloat(totals.gst),
-        totalAmount: parseFloat(totals.total),
+        totalAmount: parseFloat(Math.max(0, totals.total - (discountAmount || 0)).toFixed(2)),
+        branchId: branchId || null,
+        branchName: branchName || null,
+        deliveryZone: deliveryZone || null,
+        deliveryCost: deliveryCost !== undefined ? parseFloat(deliveryCost) : parseFloat(totals.delivery),
+        ...(isScanOrder ? {
+          isScanOrder: true,
+          walkInCustomerName: walkInCustomerName || '',
+          walkInCustomerMobile: walkInCustomerMobile || null,
+        } : {}),
+        ...(orderType === 'dine_in' && dineInCustomerName ? {
+          dineInCustomerName: dineInCustomerName || '',
+          dineInCustomerMobile: dineInCustomerMobile || null,
+        } : {}),
+        ...(couponCode ? { couponCode, discountAmount: discountAmount || 0 } : {}),
       });
 
       if (!result.success) {
-        return { success: false, error: result.error || 'Failed to place order' };
+        // Pass coupon_error flag through so checkout screen can clear the coupon
+        return { success: false, error: result.error || 'Failed to place order', coupon_error: result.coupon_error || false };
       }
 
       const saved = result.data;
@@ -681,7 +863,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
         id: saved.order_id,
         date: new Date(saved.created_at).toISOString().split('T')[0],
         status: saved.status,
-        statusText: 'Order Placed',
+        statusText: storeData.storeType === 'service' ? 'Booking Placed' : 'Order Placed',
         items: orderItems,
         subtotal: parseFloat(totals.subtotal),
         gst: parseFloat(totals.gst),
@@ -701,6 +883,9 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
         orders: [newOrder, ...prev.orders],
         cart: { ...prev.cart, items: [] },
       }));
+
+      // Clear cart from backend after successful order
+      customerCartAPI.clearCart(storeId, customerToken).catch(() => {});
 
       return { success: true, order: newOrder };
     } catch (err) {
@@ -724,7 +909,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
         date: new Date(o.created_at).toISOString().split('T')[0],
         deliveredAt: o.delivered_at ? new Date(o.delivered_at).toISOString().split('T')[0] : null,
         status: o.status,
-        statusText: ORDER_STATUS_TEXT[o.status] || o.status,
+        statusText: (storeData.storeType === 'service' ? SERVICE_STATUS_TEXT : ORDER_STATUS_TEXT)[o.status] || o.status,
         items: o.items || [],
         subtotal: parseFloat(o.subtotal || 0),
         gst: parseFloat(o.tax_amount || 0),
@@ -732,6 +917,10 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
         total: parseFloat(o.total_amount),
         paymentMethodId: o.payment_method,
         order_type: o.order_type || 'delivery',
+        dine_in_customer_name: o.dine_in_customer_name || null,
+        dine_in_customer_mobile: o.dine_in_customer_mobile || null,
+        customerName: o.customer_name || null,
+        customerPhone: o.customer_phone || null,
         deliveryAddress: formatAddressLine(o.delivery_address),
         recipientName: o.delivery_address?.recipientName || '',
         recipientMobile: o.delivery_address?.recipientMobile || '',
@@ -765,6 +954,9 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     addToCart,
     removeFromCart,
     updateQuantity,
+    updateSlots,
+    updateItemPrice,
+    updateItemStaff,
     getCartTotal,
     getCartItemCount,
     addAddress,
