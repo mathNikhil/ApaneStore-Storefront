@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ThumbImg from './ThumbImg';
 import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
+import { useRental, rentalInfo } from '../../../../rental/RentalContext';
+import RentalPanel from '../../../../rental/RentalPanel';
 
 // Product-list layouts chosen by the tenant in Step 2 ("Product List Layout").
 // They only change HOW the products are laid out. Category display, zoom, colours,
@@ -42,6 +44,26 @@ const imgUrls = (product) => (product.images || [])
 // Same Classic rules: a variant can point at one of the product's pictures (imageIndex)
 const variantImageIndex = (v, count) =>
   (v && v.imageIndex !== undefined && v.imageIndex !== null && v.imageIndex < count ? v.imageIndex : 0);
+
+// Buy | Rent buttons for rentable products (Rent only for rent-only products). Used by the compact layouts.
+const RentCta = ({ rent, primary, buttonColor, buttonLabel, blocked, justAdded, onBuy, onRent, className = '' }) => (
+  rent.rentOnly ? (
+    <button type="button" data-testid="rent-only-btn" onClick={(e) => { e.stopPropagation(); onRent(); }}
+      className={`py-1.5 px-4 rounded text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap ${className}`}
+      style={{ backgroundColor: buttonColor, color: buttonLabel }}>Rent</button>
+  ) : (
+    <div className={`flex rounded overflow-hidden border-2 ${className}`} data-testid="buy-rent-split" style={{ borderColor: primary }}>
+      <button type="button" data-testid="split-buy" onClick={(e) => { e.stopPropagation(); onBuy(); }} disabled={blocked}
+        className="flex-1 py-1.5 px-3 text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap"
+        style={blocked ? { backgroundColor: '#e5e7eb', color: '#9ca3af', cursor: 'not-allowed' } : { backgroundColor: justAdded ? primary : buttonColor, color: buttonLabel }}>
+        {blocked ? 'Out of Stock' : justAdded ? 'Added ✓' : 'Buy'}
+      </button>
+      <button type="button" data-testid="split-rent" onClick={(e) => { e.stopPropagation(); onRent(); }}
+        className="flex-1 py-1.5 px-3 text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap"
+        style={{ backgroundColor: '#fff', color: primary }}>Rent</button>
+    </div>
+  )
+);
 
 // Variant chips (with their picture as a small swatch) and size pills, like the Classic card
 const VariantPicker = ({
@@ -136,8 +158,15 @@ const ImageStage = ({ images, active, setActive, onOpen, canZoom, className, bad
 const ProductDetailModal = ({
   product, images, imgIdx, setImgIdx, variation, size, onPickVariation, onPickSize, sizeOOS,
   price, original, discount, couponLine, qty, setQty, onAdd, blocked, justAdded, addToCartLabel,
-  brandColors, brandFonts, onClose,
+  brandColors, brandFonts, onClose, initialMode = 'buy',
 }) => {
+  const rentalCtx = useRental();
+  const rent = rentalInfo(product, rentalCtx);
+  const [mode, setMode] = useState(initialMode);
+  const rentMode = mode === 'rent' && rent.canRent;
+  const panelRef = useRef(null);
+  const [rentStatus, setRentStatus] = useState({ canSend: false, busy: false, done: false, loggedIn: false });
+  const variantLabel = [variation && variation.name, size && sizeLabel(size)].filter(Boolean).join(', ');
   const primary = brandColors.primary || '#25D366';
   const buttonColor = brandColors.button || primary;
   const buttonLabel = brandColors.buttonLabel || '#005523';
@@ -190,8 +219,10 @@ const ProductDetailModal = ({
                 {product.description && <p className="text-xs mt-1 whitespace-pre-line" style={{ color: fontBody, fontFamily: bodyFont }}>{product.description}</p>}
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xl font-bold" style={{ color: primary }}>₹{price.toFixed(2)}</span>
-                {discount > 0 && (
+                {(rent.rentOnly || rentMode)
+                  ? <span className="text-xl font-bold" style={{ color: primary }}>{rent.fromLabel}</span>
+                  : <span className="text-xl font-bold" style={{ color: primary }}>₹{price.toFixed(2)}</span>}
+                {discount > 0 && !rent.rentOnly && !rentMode && (
                   <>
                     <span className="text-sm line-through opacity-60" style={{ color: fontBody }}>₹{original.toFixed(2)}</span>
                     <span className="text-xs font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: `${primary}20`, color: primary }}>{Math.round(discount)}% OFF</span>
@@ -201,8 +232,31 @@ const ProductDetailModal = ({
               <VariantPicker product={product} images={images} variation={variation} size={size}
                 onPickVariation={onPickVariation} onPickSize={onPickSize} sizeOOS={sizeOOS}
                 brandColors={brandColors} bodyFont={bodyFont} />
-              {couponLine && <div className="text-xs font-semibold" style={{ color: primary }}>🏷️ {couponLine}</div>}
+              {couponLine && !rent.rentOnly && !rentMode && <div className="text-xs font-semibold" style={{ color: primary }}>🏷️ {couponLine}</div>}
+              {rent.canRent && !rent.rentOnly && !rentMode && rent.fromLabel && <p className="text-xs" data-testid="modal-rent-hint" style={{ color: fontBody }}>Rent: {rent.fromLabel}</p>}
+              {rentMode && <RentalPanel ref={panelRef} product={product} ctx={rentalCtx} variantLabel={variantLabel} variantKey={variation && size ? `${variation.id}:${size.id}` : ''} primaryColor={primary} fontColor={fontHead} bodyColor={fontBody} onStatus={setRentStatus} />}
             </div>
+            {rent.canRent ? (() => {
+              const rentAction = () => { const r = panelRef.current && panelRef.current.submit(); if (r === 'added') { onClose(); if (rentalCtx.goToCart) rentalCtx.goToCart(); } };
+              const rentLabel = rentMode ? 'Add rental to cart' : 'Rent';
+              const rentDisabled = rentMode && !rentStatus.canSend;
+              if (rentMode && rentStatus.done) return <button type="button" data-testid="rent-done-btn" onClick={onClose} className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm" style={{ backgroundColor: buttonColor, color: buttonLabel }}>Done</button>;
+              if (rent.rentOnly) return (
+                <button type="button" data-testid="modal-rent-only" onClick={rentAction} disabled={rentDisabled}
+                  className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+                  style={{ backgroundColor: buttonColor, color: buttonLabel }}>{rentLabel}</button>);
+              return (
+                <div className="flex mt-4 rounded-lg overflow-hidden border-2" data-testid="modal-buy-rent-split" style={{ borderColor: primary }}>
+                  <button type="button" data-testid="modal-buy" onClick={rentMode ? () => setMode('buy') : onAdd} disabled={!rentMode && blocked}
+                    className="flex-1 py-2.5 font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+                    style={rentMode ? { backgroundColor: '#fff', color: primary } : { backgroundColor: blocked ? '#e5e7eb' : buttonColor, color: blocked ? '#9ca3af' : buttonLabel }}>
+                    {!rentMode && blocked ? 'Out of Stock' : 'Buy'}
+                  </button>
+                  <button type="button" data-testid="modal-rent" onClick={rentMode ? rentAction : () => setMode('rent')} disabled={rentDisabled}
+                    className="flex-1 py-2.5 font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+                    style={rentMode ? { backgroundColor: buttonColor, color: buttonLabel } : { backgroundColor: '#fff', color: primary }}>{rentLabel}</button>
+                </div>);
+            })() : (
             <div className="flex items-center gap-2 mt-4">
               {!blocked && (
                 <div className="inline-flex items-center rounded border" style={{ borderColor: border }}>
@@ -216,7 +270,7 @@ const ProductDetailModal = ({
                 style={blocked ? { backgroundColor: '#e5e7eb', color: '#9ca3af', cursor: 'not-allowed' } : { backgroundColor: justAdded ? primary : buttonColor, color: buttonLabel }}>
                 {blocked ? 'Out of Stock' : justAdded ? 'Added ✓' : addToCartLabel}
               </button>
-            </div>
+            </div>)}
           </div>
         </div>
         <ProductReviews productId={product.id} />
@@ -231,6 +285,9 @@ const QuickOrderRow = ({
   addToCartLabel, zoomEnabled, autoOpen, applicableCoupons, autoSlide, onProductOpen, onProductClose,
 }) => {
   const mobile = device === 'mobile';
+  const rentalCtx = useRental();
+  const rent = rentalInfo(product, rentalCtx);
+  const [openMode, setOpenMode] = useState('buy');
   const images = imgUrls(product);
   const stockOf = (id) => (id && product?.rental?.mode !== 'rent' && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
   const sizeOOS = (id) => { const st = stockOf(id); return st !== null && st <= 0; };
@@ -333,8 +390,9 @@ const QuickOrderRow = ({
 
   const priceBlock = (
     <div className="text-right flex-shrink-0" style={{ minWidth: mobile ? undefined : 70 }}>
-      <div className="text-sm font-bold" style={{ color: productOOS ? fontBody : primary }}>₹{price.toFixed(0)}</div>
-      {discount > 0 && (
+      <div className="text-sm font-bold" style={{ color: productOOS && !rent.canRent ? fontBody : primary }}>{rent.rentOnly ? rent.fromLabel : `₹${price.toFixed(0)}`}</div>
+      {rent.canRent && !rent.rentOnly && rent.fromLabel && <div className="text-[10px] leading-tight" style={{ color: fontBody }}>Rent: {rent.fromLabel}</div>}
+      {discount > 0 && !rent.rentOnly && (
         <div className="text-[10px] leading-tight">
           <span className="line-through opacity-60" style={{ color: fontBody }}>₹{original.toFixed(0)}</span>{' '}
           <span className="font-bold" style={{ color: primary }}>{Math.round(discount)}% OFF</span>
@@ -351,7 +409,7 @@ const QuickOrderRow = ({
     </div>
   );
 
-  const addButton = (
+  const buyButton = (
     <button
       type="button"
       onClick={add}
@@ -387,11 +445,15 @@ const QuickOrderRow = ({
       product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
       variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
       price={price} original={original} discount={discount} couponLine={couponLine}
-      qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); }}
+      qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); setOpenMode('buy'); }}
       blocked={productOOS || selectedOOS} justAdded={justAdded} addToCartLabel={addToCartLabel}
-      brandColors={brandColors} brandFonts={brandFonts} onClose={() => setLightbox(false)}
+      brandColors={brandColors} brandFonts={brandFonts} onClose={() => { setLightbox(false); setOpenMode('buy'); }} initialMode={openMode}
     />
   );
+  const addButton = rent.canRent
+    ? <RentCta rent={rent} primary={primary} buttonColor={buttonColor} buttonLabel={buttonLabel} blocked={productOOS || selectedOOS} justAdded={justAdded}
+        onBuy={add} onRent={() => { setOpenMode('rent'); setLightbox(true); }} />
+    : buyButton;
 
   const rowStyle = {
     borderColor: border,
@@ -418,7 +480,7 @@ const QuickOrderRow = ({
           {selects}
           {couponLine && <div className="text-[10px] font-semibold truncate" style={{ color: primary }}>🏷️ {couponLine}</div>}
           <div className="flex items-center justify-end gap-1.5 pt-1 border-t" style={{ borderColor: `${border}80` }}>
-            {stepper}
+            {!rent.canRent && stepper}
             {addButton}
           </div>
         </div>
@@ -440,7 +502,7 @@ const QuickOrderRow = ({
       <div className="flex justify-end">{selects}</div>
       {priceBlock}
       <div className="flex items-center justify-end gap-2">
-        {!(productOOS || selectedOOS) && stepper}
+        {!rent.canRent && !(productOOS || selectedOOS) && stepper}
         {addButton}
       </div>
       {lightboxEl}
@@ -590,6 +652,9 @@ const BentoTile = ({
   product, kind, brandColors, brandFonts, onAddToCart, stockMap, addToCartLabel,
   zoomEnabled, autoOpen, applicableCoupons, dense, autoSlide, onProductOpen, onProductClose,
 }) => {
+  const rentalCtx = useRental();
+  const rent = rentalInfo(product, rentalCtx);
+  const [openMode, setOpenMode] = useState('buy');
   const images = imgUrls(product);
   const stockOf = (id) => (id && product?.rental?.mode !== 'rent' && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
   const sizeOOS = (id) => { const st = stockOf(id); return st !== null && st <= 0; };
@@ -690,8 +755,9 @@ const BentoTile = ({
 
   const priceEl = (
     <div className="flex-shrink-0 leading-tight">
-      <div className="text-sm font-bold" style={{ color: productOOS ? fontBody : primary }}>₹{price.toFixed(0)}</div>
-      {discount > 0 && (
+      <div className="text-sm font-bold" style={{ color: productOOS && !rent.canRent ? fontBody : primary }}>{rent.rentOnly ? rent.fromLabel : `₹${price.toFixed(0)}`}</div>
+      {rent.canRent && !rent.rentOnly && rent.fromLabel && <div className="text-[10px]" style={{ color: fontBody }}>Rent: {rent.fromLabel}</div>}
+      {discount > 0 && !rent.rentOnly && (
         <div className="text-[10px]">
           <span className="line-through opacity-60" style={{ color: fontBody }}>₹{original.toFixed(0)}</span>{' '}
           <span className="font-bold" style={{ color: primary }}>{Math.round(discount)}% OFF</span>
@@ -708,7 +774,7 @@ const BentoTile = ({
     </div>
   );
 
-  const button = (extra = '') => (
+  const buyButton = (extra = '') => (
     <button
       type="button"
       onClick={add}
@@ -750,11 +816,15 @@ const BentoTile = ({
       product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
       variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
       price={price} original={original} discount={discount} couponLine={couponLine}
-      qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); }}
+      qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); setOpenMode('buy'); }}
       blocked={blocked} justAdded={justAdded} addToCartLabel={addToCartLabel}
-      brandColors={brandColors} brandFonts={brandFonts} onClose={() => setLightbox(false)}
+      brandColors={brandColors} brandFonts={brandFonts} onClose={() => { setLightbox(false); setOpenMode('buy'); }} initialMode={openMode}
     />
   );
+  const button = (extra = '') => (rent.canRent
+    ? <RentCta rent={rent} primary={primary} buttonColor={buttonColor} buttonLabel={buttonLabel} blocked={blocked} justAdded={justAdded}
+        onBuy={add} onRent={() => { setOpenMode('rent'); setLightbox(true); }} className={extra} />
+    : buyButton(extra));
 
   const shell = {
     borderColor: border,
@@ -793,7 +863,7 @@ const BentoTile = ({
             {discount > 0 && <span className="text-[11px] line-through opacity-60" style={{ color: fontBody }}>₹{original.toFixed(0)}</span>}
           </div>
           <div className="flex items-center justify-between gap-1.5">
-            {!blocked && stepper}
+            {!blocked && !rent.canRent && stepper}
             {button('flex-1 !px-2')}
           </div>
         </div>
@@ -817,7 +887,7 @@ const BentoTile = ({
             {coupon}
           </div>
           <div className="pt-2 border-t flex items-center justify-between gap-2" style={{ borderColor: `${border}80` }}>
-            {!blocked && stepper}
+            {!blocked && !rent.canRent && stepper}
             {button('flex-1')}
           </div>
         </div>
@@ -841,7 +911,7 @@ const BentoTile = ({
         <div className="pt-2.5 border-t flex flex-col gap-2" style={{ borderColor: `${border}80` }}>
           <div className="flex items-center justify-between gap-2">
             {priceEl}
-            {!blocked && stepper}
+            {!blocked && !rent.canRent && stepper}
           </div>
           {button('w-full')}
         </div>
