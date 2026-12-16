@@ -12,7 +12,12 @@ const LABEL = {
   returned: ['Returned', '#047857', '#d1fae5'], inspection: ['Being checked', '#6d28d9', '#ede9fe'],
   refund_initiated: ['Refund on the way', '#047857', '#d1fae5'], refund_paid: ['Refund paid', '#047857', '#d1fae5'], closed: ['Closed', '#4b5563', '#e5e7eb'],
 };
-const MODES = [['pickup', 'Store collects it from me'], ['courier', 'I send it by courier'], ['dropoff', 'I drop it at the store']];
+const ALL_MODES = { pickup: ['pickup', 'Store collects it from me'], courier: ['courier', 'I send it by courier'], dropoff: ['dropoff', 'I drop it at the store'] };
+// Return options follow the store's handover setting: store pickup -> drop at store, we deliver and collect -> store collects, customer pays courier -> courier.
+const modesFor = (settings) => {
+  const m = (settings && settings.handoverMode) || 'walkin';
+  return [ALL_MODES[m === 'company_delivery' ? 'pickup' : m === 'customer_delivery' ? 'courier' : 'dropoff']];
+};
 
 const FILTERS = [['all', 'All Bookings'], ['pending', 'Pending'], ['active', 'Active'], ['done', 'Completed']];
 const GROUP = {
@@ -112,7 +117,7 @@ export default function MyRentals({ ctx, colors = {}, products = null }) {
                   </div>)}
                 {returning === r.id && (
                   <div className="mt-2">
-                    {MODES.map(([k, l]) => <button key={k} onClick={() => run(() => rentalApi.requestReturn(ctx.storeId, ctx.customerToken, r.id, k))} className="block w-full text-left text-xs border border-gray-300 rounded-lg px-3 py-2 mb-1">{l}</button>)}
+                    {modesFor(ctx.settings).map(([k, l]) => <button key={k} onClick={() => run(() => rentalApi.requestReturn(ctx.storeId, ctx.customerToken, r.id, k))} className="block w-full text-left text-xs border border-gray-300 rounded-lg px-3 py-2 mb-1">{l}</button>)}
                     <button onClick={() => setReturning(null)} className="text-xs underline" style={{ color: body }}>Back</button>
                   </div>)}
                 {open === r.id && (
