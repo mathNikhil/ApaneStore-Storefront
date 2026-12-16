@@ -8,10 +8,10 @@ export function handoverNotes(settings = {}) {
     lines.push('Collect the item from the store and bring it back there.');
     lines.push('Your rental time starts when the store hands it to you, not on the start time you pick.');
   } else if (mode === 'company_delivery') {
-    lines.push('We deliver it to you and collect it afterwards at no extra charge.');
+    lines.push('We deliver it to you and collect it afterwards.');
     lines.push('Your rental time starts when the item is delivered to you, not on the start time you pick.');
   } else {
-    lines.push('We deliver it to you and collect it afterwards. Delivery and pickup charges are paid by you and agreed with the store.');
+    lines.push('We deliver it to you and collect it afterwards. Delivery and pickup charges are paid by you and adjusted against your deposit.');
     lines.push('Your rental time starts when the item is delivered to you, not on the start time you pick.');
   }
   if (late) {
@@ -21,3 +21,4 @@ export function handoverNotes(settings = {}) {
   }
   return lines;
 }
+

@@ -41,16 +41,15 @@ function Line({ line, ctx, quote, onQuote, st }) {
 // Grand total = what the customer is charged: buy cost + rent. The deposit is held money, shown on its own.
 export function RentalBill({ totals, buyTotal = null, testId = 'combined-bill', style }) {
   const hasBuy = buyTotal != null;
+  const depLabel = 'Security deposit (refundable)';
   return (
     <div className="space-y-1 pt-2 text-sm border-t" data-testid={testId} style={style}>
       <div className="flex justify-between"><span>Rent</span><span>{money(totals.rental)}</span></div>
       {totals.gst > 0 && <div className="flex justify-between"><span>GST on rent{totals.gstPercent ? ` (${totals.gstPercent}%)` : ''}</span><span>{money(totals.gst)}</span></div>}
-      <div className="flex justify-between font-semibold"><span>Rent cost</span><span>{money(totals.rentTotal)}</span></div>
-      <div className="border-t pt-2 flex justify-between font-bold" data-testid="grand-total">
-        <span>{hasBuy ? 'Grand total (buy + rent)' : 'Total rent'}</span><span>{money((hasBuy ? buyTotal : 0) + totals.rentTotal)}</span>
-      </div>
+      <div className="flex justify-between font-semibold" data-testid="pay-at-return"><span>{totals.gst > 0 ? `Pay at return: ${money(totals.rental)} + ${money(totals.gst)} GST` : 'Pay at return'}</span><span>{money(totals.rentTotal)}</span></div>
+      {hasBuy && <div className="border-t pt-2 flex justify-between font-bold" data-testid="grand-total"><span>Items to buy (pay now)</span><span>{money(buyTotal)}</span></div>}
       {totals.deposit > 0 && (
-        <div className="flex justify-between pt-2" data-testid="pay-at-confirm"><span>Security deposit, refundable (pay at handover)</span><span>{money(totals.deposit)}</span></div>
+        <div className="flex justify-between pt-2 font-semibold" data-testid="pay-at-confirm"><span>{depLabel}</span><span>{money(totals.deposit)}</span></div>
       )}
     </div>
   );
@@ -59,7 +58,7 @@ export function RentalBill({ totals, buyTotal = null, testId = 'combined-bill', 
 // What the customer gets back, and what a late return costs.
 export function RentalInfoBox({ totals, settings }) {
   const parts = [];
-  if (totals.deposit > 0) parts.push(<p key="d"><b>Deposit {money(totals.deposit)}, refundable.</b> When you return the item, the store takes the rent ({money(totals.rentTotal)}) from it, plus any late fee or damage, and refunds the rest{totals.refund > 0 ? ` (${money(totals.refund)} if all goes well)` : ''}.{totals.extraAtReturn > 0 ? ` The rent is more than the deposit, so you pay the extra ${money(totals.extraAtReturn)} at return.` : ''}</p>);
+  if (totals.deposit > 0) parts.push(<p key="d"><b>Deposit {money(totals.deposit)}, refundable.</b> You get it back after you return the item and the store checks it.</p>);
   if (totals.lateFeePerDay > 0) parts.push(<p key="l"><b>Late fee {money(totals.lateFeePerDay)} per day.</b> {totals.graceHours > 0 ? `Hand the item back within ${totals.graceHours} hours after your rental ends and there is no late fee. After that, ` : 'After your rental ends, '}the fee is charged for every started day.</p>);
   if (!parts.length) return null;
   return <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs text-gray-700 space-y-1 mt-3" data-testid="rent-info-box">{parts}</div>;
@@ -80,7 +79,7 @@ export default function RentalCartSection({ ctx, brand = {}, primaryColor = '#00
         <div className="rounded-xl p-3 mb-3" style={{ background: `${primaryColor}12` }} data-testid="rent-cart-sent">
           <p className="font-semibold text-sm mb-1">Rental booked</p>
           {sent.map(r => <p key={r.id} className="text-sm text-gray-700">Booking {r.booking_no}, {fmt(r.requested_start)} to {fmt(r.requested_end)}</p>)}
-          <p className="text-xs text-gray-600 mt-1">Your booking is confirmed. Pay the deposit when the store hands the item over. Track it under Orders.</p>
+          <p className="text-xs text-gray-600 mt-1">Your booking is confirmed. Track it under Orders.</p>
         </div>
       )}
       {lines.length > 0 && (<>
@@ -100,7 +99,7 @@ export default function RentalCartSection({ ctx, brand = {}, primaryColor = '#00
             className="w-full mt-3 py-2.5 rounded-lg font-semibold text-white disabled:opacity-50" style={{ background: primaryColor }}>
             {busy ? 'Booking…' : loggedIn ? 'Book rental' : 'Log in to book rental'}
           </button>
-          <p className="text-[11px] text-gray-400 mt-1 mb-2">Booked instantly when the item is free. You pay the deposit when the store hands it over.</p>
+          <p className="text-[11px] text-gray-400 mt-1 mb-2">Booked instantly when the item is free.</p>
         </>)}
       </>)}
     </div>

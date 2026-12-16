@@ -99,9 +99,9 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
           <p className="font-medium text-gray-800 mb-1" data-testid="rent-duration">{durationText(quote.hours)} · return by {returnBy(quote.end)}</p>
           <p className="text-xs text-gray-500 mb-1">{quote.breakdownText}</p>
           {quote.pricingNote && <p className="text-xs text-gray-500 mb-2" data-testid="pricing-note">{quote.pricingNote}</p>}
-          <div className="flex justify-between"><span>Rent{Number(quote.gstAmount) > 0 ? ` + GST ${money(quote.gstAmount)}` : ''}</span><span>{money(quote.rentTotal != null ? quote.rentTotal : quote.rentalAmount)}</span></div>
+          <div className="flex justify-between"><span>Rent{Number(quote.gstAmount) > 0 ? ' (excl. GST)' : ''}</span><span>{money(quote.rentalAmount)}</span></div>
           {quote.depositAmount > 0 && <div className="flex justify-between"><span>Security deposit (refundable)</span><span>{money(quote.depositAmount)}</span></div>}
-          <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Deposit to pay at handover</span><span>{money(quote.totalDueAtBooking)}</span></div>
+          <div className="flex justify-between font-semibold border-t mt-2 pt-2"><span>Pay at return{Number(quote.gstAmount) > 0 ? `: ${money(quote.rentalAmount)} + ${money(quote.gstAmount)} GST` : ''}</span><span>{money(quote.rentTotal != null ? quote.rentTotal : quote.rentalAmount)}</span></div>
           {!quote.available && (quote.unavailableReason === 'NO_UNITS'
             ? <p className="text-sm text-red-600 mt-2" data-testid="rent-unavailable">This option is not available to rent right now.</p>
             : <div className="mt-2" data-testid="rent-unavailable">
