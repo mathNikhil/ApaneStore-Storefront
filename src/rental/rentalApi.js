@@ -26,5 +26,6 @@ export const rentalApi = {
   requestReturn: (storeId, token, id, mode) => call(storeId, `/mine/${id}/return`, token, 'POST', { mode }),
   handedToCourier: (storeId, token, id, tracking) => call(storeId, `/mine/${id}/handed-to-courier`, token, 'POST', { tracking }),
   refundDetails: (storeId, token, id, body) => call(storeId, `/mine/${id}/refund-details`, token, 'POST', body),
+  linkOrder: (storeId, token, id, orderId) => call(storeId, `/mine/${id}/link-order`, token, 'POST', { orderId }),
   withdraw: (storeId, token, id) => call(storeId, `/mine/${id}/withdraw`, token, 'POST', {}),
 };

@@ -558,7 +558,8 @@ const StorefrontApp = ({
     }
     return '';
   };
-  const sendRentals = async () => {
+  const sendRentals = async (orderUuid) => {
+    const linkTo = typeof orderUuid === 'string' ? orderUuid : null;
     if (!customerToken) { setCheckoutNeedsAuth(true); return; }
     if (!rentCanProceed()) return;
     setRentBusy(true); setRentMsg('');
@@ -567,6 +568,7 @@ const StorefrontApp = ({
       try {
         const r = await rentalApi.create(storeId, customerToken, { productId: l.productId, start: l.start, end: l.end, quantity: l.quantity, note: l.note, variantLabel: l.variantLabel, variantKey: l.variantKey || '' });
         done.push(r); rentCart.remove(l.id);
+        if (linkTo && r && r.id) { try { await rentalApi.linkOrder(storeId, customerToken, r.id, linkTo); } catch (_) { /* bill just shows no rental section */ } }
       } catch (e) { setRentMsg(`${l.name}: ${e.message}`); }
     }
     if (done.length) setRentSent(prev => [...prev, ...done]);

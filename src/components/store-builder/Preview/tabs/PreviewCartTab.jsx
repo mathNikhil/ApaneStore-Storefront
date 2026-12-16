@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { RentalInfoBox, RentalBill, money as rentMoney } from '../../../../rental/RentalCartSection';
+import { RentalInfoBox, RentalBill, payToday, money as rentMoney } from '../../../../rental/RentalCartSection';
 
 // ✅ New brand color system (see design discussion): brand.colors.font
 // replaced by fontHeader (used on heading tags h1-h4) and fontBody (used
@@ -172,6 +172,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     ? (subtotal >= freeDeliveryThreshold ? 0 : (deliveryZoneInfo?.deliveryCost ?? deliveryCharge))
     : (deliveryZoneInfo?.deliveryCost ?? deliveryCharge));
   const total = Math.max(0, subtotal + gst + delivery - couponDiscount);
+  // With rentals in the cart the customer pays buy cost + refundable deposit today; rent comes at return.
+  const payNow = rental ? payToday(total, rental.totals) : total;
   const remainingForFree = freeDeliveryThreshold - subtotal;
 
   // Same address book the customer manages on the Profile tab (Step 5 config)
@@ -196,8 +198,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   const paymentMethods = getPaymentMethods();
   const partialPaymentEnabled = payment?.partialPaymentEnabled && payment?.upiId;
   const partialPaymentPercent = payment?.partialPaymentPercent || 10;
-  const advanceAmount = partialPaymentEnabled ? parseFloat((total * partialPaymentPercent / 100).toFixed(2)) : 0;
-  const balanceAmount = partialPaymentEnabled ? parseFloat((total - advanceAmount).toFixed(2)) : 0;
+  const advanceAmount = partialPaymentEnabled ? parseFloat((payNow * partialPaymentPercent / 100).toFixed(2)) : 0;
+  const balanceAmount = partialPaymentEnabled ? parseFloat((payNow - advanceAmount).toFixed(2)) : 0;
   const deliveryZones = data?.cart?.deliveryZones || data?.deliveryZones || [];
   const dineInLocations = data?.cart?.dineInLocations || data?.dineInLocations || [];
   const storeLocations = data?.profile?.storeLocations || [];
@@ -398,7 +400,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         totalAmount: total,
         orderType: orderType,
       };
-      const cfResult = await handleCashfreePayment(orderId, total, currentAddress?.recipientMobile, cfOrderData);
+      const cfResult = await handleCashfreePayment(orderId, payNow, currentAddress?.recipientMobile, cfOrderData);
       if (!cfResult.success) {
         alert(cfResult.error || 'Payment failed. Please try again.');
         return;
@@ -466,7 +468,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     setPlacingOrder(false);
 
     if (result.success) {
-      if (rental && rental.onPlaced) { try { await rental.onPlaced(); } catch (_) { /* shown in the rental box */ } }
+      if (rental && rental.onPlaced) { try { await rental.onPlaced(result.order && result.order.uuid); } catch (_) { /* shown in the rental box */ } }
       setOrderPlaced(true);
       setTimeout(() => {
         setShowCheckout(false);
@@ -551,7 +553,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Buy cost' : 'Total'}</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
-              {rental && <RentalBill totals={rental.totals} buyTotal={total} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
+              {rental && <RentalBill totals={rental.totals} buyTotal={total} primary={brand.colors.primary} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
             </div>
           </div>
           {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}
@@ -706,7 +708,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                     className="w-full py-2.5 rounded-lg font-semibold text-sm"
                     style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}
                   >
-                    Pay ₹{total.toFixed(2)}
+                    Pay ₹{payNow.toFixed(2)}
                   </button>
                 </div>
               ) : (
@@ -716,7 +718,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 // UPI spec and expected by several apps for a reliable
                 // payment request — was missing before.
                 const txnRef = `TXN${Date.now()}`;
-                const upiUri = `upi://pay?pa=${encodeURIComponent(payment.upiId.trim())}&pn=${encodeURIComponent(brand?.name || 'Store')}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Order Payment')}&tr=${txnRef}`;
+                const upiUri = `upi://pay?pa=${encodeURIComponent(payment.upiId.trim())}&pn=${encodeURIComponent(brand?.name || 'Store')}&am=${payNow.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Order Payment')}&tr=${txnRef}`;
 
                 return (
                   <>
@@ -740,7 +742,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                       className="w-full text-center py-2.5 rounded-lg font-semibold text-sm mt-1"
                       style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}
                     >
-                      Pay ₹{total.toFixed(2)} via UPI App
+                      Pay ₹{payNow.toFixed(2)} via UPI App
                     </a>
                     <p className="text-xs text-center max-w-[240px]" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
                       Once you've completed the payment, tap "Place Order" below.
@@ -1317,7 +1319,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Buy cost' : 'Total'}</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
-              {rental && <RentalBill totals={rental.totals} buyTotal={total} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
+              {rental && <RentalBill totals={rental.totals} buyTotal={total} primary={brand.colors.primary} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
             </div>
           </div>
           {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}

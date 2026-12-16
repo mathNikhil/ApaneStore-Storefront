@@ -861,6 +861,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
       const saved = result.data;
       const newOrder = {
         id: saved.order_id,
+        uuid: saved.id || null,
         date: new Date(saved.created_at).toISOString().split('T')[0],
         status: saved.status,
         statusText: storeData.storeType === 'service' ? 'Booking Placed' : 'Order Placed',

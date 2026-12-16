@@ -37,19 +37,26 @@ function Line({ line, ctx, quote, onQuote, st }) {
   );
 }
 
+// What the customer pays today: buy cost + refundable security deposit. Rent + GST is paid at return.
+export const payToday = (buyTotal, totals) => Math.round((Number(buyTotal || 0) + Number((totals && totals.deposit) || 0)) * 100) / 100;
+
 // Shared by the cart bill and the payment page. buyTotal is null for a rental-only cart.
-// Grand total = what the customer is charged: buy cost + rent. The deposit is held money, shown on its own.
-export function RentalBill({ totals, buyTotal = null, testId = 'combined-bill', style }) {
+export function RentalBill({ totals, buyTotal = null, testId = 'combined-bill', style, primary = '#006d2f' }) {
   const hasBuy = buyTotal != null;
-  const depLabel = 'Security deposit (refundable)';
+  const green = { color: primary };
   return (
     <div className="space-y-1 pt-2 text-sm border-t" data-testid={testId} style={style}>
       <div className="flex justify-between"><span>Rent</span><span>{money(totals.rental)}</span></div>
       {totals.gst > 0 && <div className="flex justify-between"><span>GST on rent{totals.gstPercent ? ` (${totals.gstPercent}%)` : ''}</span><span>{money(totals.gst)}</span></div>}
       <div className="flex justify-between font-semibold" data-testid="pay-at-return"><span>{totals.gst > 0 ? `Pay at return: ${money(totals.rental)} + ${money(totals.gst)} GST` : 'Pay at return'}</span><span>{money(totals.rentTotal)}</span></div>
-      {hasBuy && <div className="border-t pt-2 flex justify-between font-bold" data-testid="grand-total"><span>Items to buy (pay now)</span><span>{money(buyTotal)}</span></div>}
-      {totals.deposit > 0 && (
-        <div className="flex justify-between pt-2 font-semibold" data-testid="pay-at-confirm"><span>{depLabel}</span><span>{money(totals.deposit)}</span></div>
+      {hasBuy ? (
+        <div className="border-t mt-2 pt-2 space-y-1" data-testid="pay-today-box">
+          <div className="flex justify-between" style={green}><span>Buy cost</span><span>{money(buyTotal)}</span></div>
+          {totals.deposit > 0 && <div className="flex justify-between" style={green} data-testid="pay-at-confirm"><span>Security deposit (refundable)</span><span>{money(totals.deposit)}</span></div>}
+          <div className="flex justify-between font-bold text-lg pt-1" style={green} data-testid="grand-total"><span>Grand total (pay today)</span><span>{money(payToday(buyTotal, totals))}</span></div>
+        </div>
+      ) : totals.deposit > 0 && (
+        <div className="flex justify-between pt-2 font-semibold" data-testid="pay-at-confirm"><span>Security deposit (refundable)</span><span>{money(totals.deposit)}</span></div>
       )}
     </div>
   );
