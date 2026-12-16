@@ -72,6 +72,7 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
     },
   }));
 
+  const showDay = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '');
   const field = 'w-full border border-gray-300 rounded-lg px-2 py-2 text-sm bg-white';
   return (
     <div data-testid="rent-panel">
@@ -81,10 +82,17 @@ const RentalPanel = forwardRef(function RentalPanel({ product, ctx, variantLabel
       <AvailabilityCalendar storeId={ctx.storeId} productId={product.id} variantKey={variantKey} quantity={qty} startDate={sd} endDate={ed} color={primaryColor}
         onPick={({ start: a, end: b }) => { setSd(a); setEd(b); }} />
       <div className="grid grid-cols-2 gap-2 mb-3">
-        <div><label className="text-xs text-gray-500">Start date</label><input type="date" className={field} value={sd} min={ymd(new Date())} onChange={(e) => { setSd(e.target.value); if (e.target.value > ed) setEd(e.target.value); }} /></div>
-        <div><label className="text-xs text-gray-500">Start time</label><input type="time" className={field} value={st} onChange={(e) => setSt(e.target.value)} /></div>
-        <div><label className="text-xs text-gray-500">End date</label><input type="date" className={field} value={ed} min={sd} onChange={(e) => setEd(e.target.value)} /></div>
-        <div><label className="text-xs text-gray-500">End time</label><input type="time" className={field} value={et} onChange={(e) => setEt(e.target.value)} /></div>
+        <div>
+          <label className="text-xs text-gray-500">Start</label>
+          <div className="text-sm font-semibold mb-1" data-testid="rent-start-day">{showDay(sd)}</div>
+          <input type="time" aria-label="Start time" className={field} value={st} onChange={(e) => setSt(e.target.value)} />
+        </div>
+        <div>
+          <label className="text-xs text-gray-500">End</label>
+          <div className="text-sm font-semibold mb-1" data-testid="rent-end-day">{showDay(ed)}</div>
+          <input type="time" aria-label="End time" className={field} value={et} onChange={(e) => setEt(e.target.value)} />
+        </div>
+        <p className="col-span-2 text-xs text-gray-500">Tap the start day and then the end day on the calendar. Set the times here.</p>
       </div>
       <div className="flex items-center gap-2 mb-3">
         <label className="text-xs text-gray-500">Quantity</label>
