@@ -109,9 +109,11 @@ const PreviewBanner = ({
   const currentImage = allImages[activeIdx] || null;
   const containerH = height || 400;
 
-  // On mobile viewports, cap the banner height so it doesn't eat the whole screen.
-  // We use a CSS clamp via inline style: min(containerH, 55vw) but with a floor of 180px.
-  const responsiveHeight = `clamp(180px, 55vw, ${containerH}px)`;
+  // The height the tenant sets is the desktop and tablet height. On a phone it is scaled down
+  // in proportion to the screen width (a 400 setting gives about 214px on a 390px phone, as before),
+  // so a smaller or larger setting still shows on a phone. Before, a fixed 55vw cap hid every
+  // setting above about 214px on phones.
+  const responsiveHeight = `clamp(120px, calc(${containerH} * 100vw / 730), ${containerH}px)`;
 
   return (
     <div
