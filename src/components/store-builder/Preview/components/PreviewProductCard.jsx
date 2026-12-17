@@ -8,6 +8,7 @@ import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
 import { useRental, rentalInfo } from '../../../../rental/RentalContext';
 import RentalPanel from '../../../../rental/RentalPanel';
 import { useStockInfo, buyNote } from '../../../../rental/stockInfo';
+import { startStaggeredSlide } from './ListingLayouts';
 
 const PreviewProductCard = ({
   product,
@@ -201,13 +202,12 @@ const PreviewProductCard = ({
 
   useEffect(() => {
     if (images.length <= 1 || !autoSlide || slowNet) return;
-    const interval = setInterval(() => {
+    return startStaggeredSlide(() => {
       setActiveImageIndex(prev => {
         const next = (prev + 1) % images.length;
         return loadedRef.current.has(next) ? next : prev;
       });
-    }, 2800);
-    return () => clearInterval(interval);
+    });
   }, [images.length, autoSlide]);
 
   const goToImage = (idx) => setActiveImageIndex((idx + images.length) % images.length);

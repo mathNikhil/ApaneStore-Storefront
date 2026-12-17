@@ -8,6 +8,17 @@ import RentalPanel from '../../../../rental/RentalPanel';
 // They only change HOW the products are laid out. Category display, zoom, colours,
 // search and the cart are the same as in the Classic layout.
 
+// Each picture slider starts at a random moment and waits a slightly different time between
+// pictures, so the tiles on a page do not all change at the same instant.
+export const startStaggeredSlide = (advance) => {
+  let timer = null; let stopped = false;
+  const loop = (first) => {
+    timer = setTimeout(() => { if (stopped) return; advance(); loop(false); }, first ? 500 + Math.random() * 3500 : 2600 + Math.random() * 2600);
+  };
+  loop(true);
+  return () => { stopped = true; clearTimeout(timer); };
+};
+
 const sizeLabel = (s) => (s?.label ? s.label : `${s?.size ?? ''}${s?.unit ? ' ' + s.unit : ''}`.trim());
 
 const couponText = (c) => {
@@ -305,6 +316,8 @@ const QuickOrderRow = ({
   const [lightbox, setLightbox] = useState(false);
   const [highlight, setHighlight] = useState(false);
   const [imgIdx, setImgIdx] = useState(() => variantImageIndex(variation, images.length));
+  // The details window has its own picture position, so changing pictures there never moves the card behind it.
+  const [modalIdx, setModalIdx] = useState(0);
   const rowRef = useRef(null);
 
   const productOOS = (product.variations || []).length > 0 &&
@@ -343,11 +356,11 @@ const QuickOrderRow = ({
   // Same as Classic: rotate the pictures on their own when the tenant turned auto-slide on
   useEffect(() => {
     if (!autoSlide || images.length <= 1 || lightbox) return undefined;
-    const t = setInterval(() => setImgIdx((i) => (i + 1) % images.length), 2800);
-    return () => clearInterval(t);
+    return startStaggeredSlide(() => setImgIdx((i) => (i + 1) % images.length));
   }, [autoSlide, images.length, lightbox]);
 
   // Keep the address bar on the product while its details are open (storefront only)
+  useEffect(() => { if (lightbox) setModalIdx(imgIdx); }, [lightbox]);
   const wasOpenRef = useRef(false);
   useEffect(() => {
     if (lightbox) { wasOpenRef.current = true; if (onProductOpen) onProductOpen(product); }
@@ -360,6 +373,13 @@ const QuickOrderRow = ({
     setVId(v.id);
     setSId(firstBuyable(v.sizes)?.id ?? null);
     setImgIdx(variantImageIndex(v, images.length));
+  };
+  const pickModalVariation = (id) => {
+    const v = (product.variations || []).find((x) => String(x.id) === String(id));
+    if (!v) return;
+    setVId(v.id);
+    setSId(firstBuyable(v.sizes)?.id ?? null);
+    setModalIdx(variantImageIndex(v, images.length));
   };
 
   const add = () => {
@@ -442,8 +462,8 @@ const QuickOrderRow = ({
 
   const lightboxEl = lightbox && (
     <ProductDetailModal
-      product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
-      variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
+      product={product} images={images} imgIdx={modalIdx} setImgIdx={setModalIdx}
+      variation={variation} size={size} onPickVariation={pickModalVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
       price={price} original={original} discount={discount} couponLine={couponLine}
       qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); setOpenMode('buy'); }}
       blocked={productOOS || selectedOOS} justAdded={justAdded} addToCartLabel={addToCartLabel}
@@ -671,6 +691,8 @@ const BentoTile = ({
   const [lightbox, setLightbox] = useState(false);
   const [highlight, setHighlight] = useState(false);
   const [imgIdx, setImgIdx] = useState(() => variantImageIndex(variation, images.length));
+  // The details window has its own picture position, so changing pictures there never moves the card behind it.
+  const [modalIdx, setModalIdx] = useState(0);
   const ref = useRef(null);
 
   const productOOS = (product.variations || []).length > 0 &&
@@ -708,11 +730,11 @@ const BentoTile = ({
   // Same as Classic: rotate the pictures on their own when the tenant turned auto-slide on
   useEffect(() => {
     if (!autoSlide || images.length <= 1 || lightbox) return undefined;
-    const t = setInterval(() => setImgIdx((i) => (i + 1) % images.length), 2800);
-    return () => clearInterval(t);
+    return startStaggeredSlide(() => setImgIdx((i) => (i + 1) % images.length));
   }, [autoSlide, images.length, lightbox]);
 
   // Keep the address bar on the product while its details are open (storefront only)
+  useEffect(() => { if (lightbox) setModalIdx(imgIdx); }, [lightbox]);
   const wasOpenRef = useRef(false);
   useEffect(() => {
     if (lightbox) { wasOpenRef.current = true; if (onProductOpen) onProductOpen(product); }
@@ -725,6 +747,13 @@ const BentoTile = ({
     setVId(v.id);
     setSId(firstBuyable(v.sizes)?.id ?? null);
     setImgIdx(variantImageIndex(v, images.length));
+  };
+  const pickModalVariation = (id) => {
+    const v = (product.variations || []).find((x) => String(x.id) === String(id));
+    if (!v) return;
+    setVId(v.id);
+    setSId(firstBuyable(v.sizes)?.id ?? null);
+    setModalIdx(variantImageIndex(v, images.length));
   };
   const add = () => {
     if (!variation || !size || blocked) return;
@@ -813,8 +842,8 @@ const BentoTile = ({
 
   const lightboxEl = lightbox && (
     <ProductDetailModal
-      product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
-      variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
+      product={product} images={images} imgIdx={modalIdx} setImgIdx={setModalIdx}
+      variation={variation} size={size} onPickVariation={pickModalVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
       price={price} original={original} discount={discount} couponLine={couponLine}
       qty={qty} setQty={setQty} onAdd={() => { add(); setLightbox(false); setOpenMode('buy'); }}
       blocked={blocked} justAdded={justAdded} addToCartLabel={addToCartLabel}
@@ -1010,6 +1039,8 @@ const ShowcaseTile = ({
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(false);
   const [imgIdx, setImgIdx] = useState(() => variantImageIndex(variation, images.length));
+  // The details window has its own picture position, so changing pictures there never moves the tile behind it.
+  const [modalIdx, setModalIdx] = useState(0);
   const ref = useRef(null);
 
   const productOOS = (product.variations || []).length > 0 &&
@@ -1039,10 +1070,10 @@ const ShowcaseTile = ({
 
   useEffect(() => {
     if (!autoSlide || images.length <= 1 || open) return undefined;
-    const t = setInterval(() => setImgIdx((i) => (i + 1) % images.length), 2800);
-    return () => clearInterval(t);
+    return startStaggeredSlide(() => setImgIdx((i) => (i + 1) % images.length));
   }, [autoSlide, images.length, open]);
 
+  useEffect(() => { if (open) setModalIdx(imgIdx); }, [open]);
   const wasOpenRef = useRef(false);
   useEffect(() => {
     if (open) { wasOpenRef.current = true; if (onProductOpen) onProductOpen(product); }
@@ -1054,7 +1085,7 @@ const ShowcaseTile = ({
     if (!v) return;
     setVId(v.id);
     setSId(firstBuyable(v.sizes)?.id ?? null);
-    setImgIdx(variantImageIndex(v, images.length));
+    setModalIdx(variantImageIndex(v, images.length));
   };
   const add = () => {
     if (!variation || !size || blocked) return;
@@ -1120,7 +1151,7 @@ const ShowcaseTile = ({
       </button>
       {open && (
         <ProductDetailModal
-          product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
+          product={product} images={images} imgIdx={modalIdx} setImgIdx={setModalIdx}
           variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
           price={price} original={original} discount={discount} couponLine={couponLine}
           qty={qty} setQty={setQty} onAdd={() => { add(); setOpen(false); setOpenMode('buy'); }}
