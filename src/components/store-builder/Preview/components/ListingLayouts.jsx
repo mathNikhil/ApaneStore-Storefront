@@ -1067,7 +1067,6 @@ const ShowcaseTile = ({
 
   const big = kind === 'big';
   const spanCls = kind === 'big' ? 'col-span-2 row-span-2' : kind === 'wide' ? 'col-span-2' : kind === 'tall' ? 'row-span-2' : '';
-  const img = images[imgIdx] || images[0];
   const showPrice = rent.rentOnly ? rent.fromLabel : `₹${price.toFixed(0)}`;
 
   return (
@@ -1083,14 +1082,25 @@ const ShowcaseTile = ({
         transition: 'box-shadow .3s',
       }}
     >
-      {img
-        ? <img src={img} alt={product.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+      {images.length > 0
+        ? images.map((src, k) => (
+          <img key={k} src={src} alt={k === imgIdx ? product.name : ''} loading={k === 0 ? 'lazy' : 'eager'}
+            className="absolute inset-0 w-full h-full object-cover"
+            style={{ opacity: k === (imgIdx % images.length) ? 1 : 0, transition: 'opacity .7s ease' }} />
+        ))
         : <div className="absolute inset-0 flex items-center justify-center text-5xl font-bold opacity-30" style={{ color: primary, fontFamily: headingFont }}>{(product.name || '?').charAt(0)}</div>}
       <div className="absolute inset-x-0 bottom-0 h-3/5 pointer-events-none" style={{ background: 'linear-gradient(to top, rgba(0,0,0,.62), rgba(0,0,0,0))' }} />
       {discount > 0 && !productOOS && (
         <span className="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: primary, color: '#fff' }}>-{Math.round(discount)}%</span>
       )}
       {productOOS && <span className="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-gray-700">Out of stock</span>}
+      {images.length > 1 && (
+        <div className="absolute top-3 right-3 flex gap-1 pointer-events-none" aria-hidden="true">
+          {images.slice(0, 6).map((_, k) => (
+            <span key={k} className="rounded-full" style={{ width: 6, height: 6, backgroundColor: '#fff', opacity: k === (imgIdx % images.length) ? 1 : 0.45, boxShadow: '0 0 2px rgba(0,0,0,.4)' }} />
+          ))}
+        </div>
+      )}
       <div className="absolute left-3 bottom-3 right-14 min-w-0 text-white">
         <h4 className={`font-bold leading-tight line-clamp-2 ${big ? 'text-lg' : 'text-sm'}`} style={{ fontFamily: headingFont }}>{product.name}</h4>
         <div className={`font-semibold mt-0.5 ${big ? 'text-base' : 'text-xs'}`} style={{ fontFamily: bodyFont }}>
@@ -1103,7 +1113,8 @@ const ShowcaseTile = ({
         data-testid="showcase-arrow"
         aria-label={`View details of ${product.name}`}
         onClick={openDetails}
-        className="absolute right-3 bottom-3 w-9 h-9 rounded-full flex items-center justify-center bg-[#111] text-white border-0 shadow-md transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="absolute right-3 bottom-3 w-9 h-9 rounded-full flex items-center justify-center border-0 shadow-md transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        style={{ backgroundColor: brandColors.button || primary, color: brandColors.buttonLabel || '#fff' }}
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
       </button>
