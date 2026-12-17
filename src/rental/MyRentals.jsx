@@ -1,6 +1,7 @@
 // Rent bookings in the Orders page (Rent tab). Same card layout as the Buy orders.
 import React, { useEffect, useState } from 'react';
 import { rentalApi } from './rentalApi';
+import { printRentalInvoice } from './rentalInvoice';
 
 const money = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -100,7 +101,7 @@ function RefundBox({ r, ctx, primary, body, head, onSaved }) {
   );
 }
 
-export default function MyRentals({ ctx, colors = {}, products = null }) {
+export default function MyRentals({ ctx, colors = {}, products = null, store = null }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const [returning, setReturning] = useState(null);
@@ -200,6 +201,7 @@ export default function MyRentals({ ctx, colors = {}, products = null }) {
                     {r.status === 'delivered' && <button onClick={() => run(() => rentalApi.accept(ctx.storeId, ctx.customerToken, r.id))} className="px-3 py-1 text-xs font-semibold rounded-lg text-white" style={{ background: primary }}>I received it</button>}
                     {['delivered', 'accepted'].includes(r.status) && returning !== r.id && <button onClick={() => setReturning(r.id)} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: primary, color: primary }}>Return it</button>}
                     {r.status === 'pending' && <button onClick={() => withdraw(r.id)} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: second, color: body }}>Withdraw request</button>}
+                    {!['pending', 'declined', 'cancelled', 'expired'].includes(r.status) && <button onClick={() => printRentalInvoice(r, LABEL[r.status], store || {})} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: second, color: body }} data-testid="rental-print">Print invoice</button>}
                     <button onClick={() => setOpen(open === r.id ? null : r.id)} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: second, color: body }}>{open === r.id ? 'Hide Details' : 'View Details'}</button>
                   </div>
                 </div>

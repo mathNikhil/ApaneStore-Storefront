@@ -468,7 +468,7 @@ const StorefrontApp = ({
                 <button key={k} onClick={() => setOrdersView(k)} className="px-4 py-1.5 rounded-full text-sm font-semibold border-2 bg-transparent" data-testid={`orders-${k}`}
                   style={ordersView === k ? { borderColor: builderData?.brand?.colors?.primary || '#006d2f', color: builderData?.brand?.colors?.primary || '#006d2f' } : { borderColor: builderData?.brand?.colors?.secondary || '#d1d5db', color: builderData?.brand?.colors?.fontBody || '#556067' }}>{l}</button>))}
             </div>)}
-          {rentalCtxValue && ordersView === 'rent' ? <MyRentals ctx={rentalCtxValue} colors={builderData?.brand?.colors || {}} products={storeData?.products} /> : (
+          {rentalCtxValue && ordersView === 'rent' ? <MyRentals ctx={rentalCtxValue} colors={builderData?.brand?.colors || {}} products={storeData?.products} store={storeData} /> : (
           <PreviewOrdersTab
             data={storeData}
             cancelOrder={cancelOrder}
