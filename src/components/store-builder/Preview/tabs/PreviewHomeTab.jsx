@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import PreviewBanner from '../components/PreviewBanner';
 import PreviewProductCard from '../components/PreviewProductCard';
 import { setProductUrl, clearProductUrl, slugify } from '../../../../utils/productSlug';
-import { QuickOrderList, SplitCategoryRail, BentoGrid, MarketplaceGrid, MarketplaceCategoryRow, MarketplaceToolbar, sortProducts } from '../components/ListingLayouts';
+import { QuickOrderList, SplitCategoryRail, BentoGrid, ShowcaseGrid, MarketplaceGrid, MarketplaceCategoryRow, MarketplaceToolbar, sortProducts } from '../components/ListingLayouts';
 import QRScannerModal from '../components/qr/QRScannerModal';
 
 const API = import.meta.env.VITE_API_URL || 'https://api.aapnaestore.com';
@@ -29,7 +29,7 @@ const PreviewHomeTab = ({
   const imgShapeClass = imgShape === 'circle' ? 'rounded-full' : 'rounded-lg';
   // Product-list layout chosen by the tenant. Layouts that are not built yet, and service
   // stores (they book slots, not cart rows), keep the Classic layout.
-  const BUILT_LAYOUTS = ['quickorder', 'split', 'bento', 'marketplace'];
+  const BUILT_LAYOUTS = ['quickorder', 'split', 'bento', 'showcase', 'marketplace'];
   const listingLayout = (storeType !== 'service' && BUILT_LAYOUTS.includes(settings.listingLayout)) ? settings.listingLayout : 'classic';
   const categoryNameByProduct = useMemo(() => {
     const m = new Map();
@@ -497,6 +497,28 @@ const PreviewHomeTab = ({
                 stockMap={stockMap}
                 addToCartLabel={data.addToCartLabel || 'Add to Cart'}
                 zoomEnabled={data.settings?.enableImageZoom !== false}
+                initialProductId={initialProductId}
+                getCoupons={getCouponsForProduct}
+                autoSlide={settings.autoSlideProductImages || false}
+                onProductOpen={setProductUrl}
+                onProductClose={clearProductUrl}
+              />
+              {loadMore}
+            </>
+          );
+        }
+
+        if (listingLayout === 'showcase') {
+          return filteredProducts.length === 0 ? emptyState : (
+            <>
+              <ShowcaseGrid
+                products={shownProducts}
+                brandColors={brand.colors}
+                brandFonts={brandFonts}
+                device={device}
+                onAddToCart={onAddToCart}
+                stockMap={stockMap}
+                addToCartLabel={data.addToCartLabel || 'Add to Cart'}
                 initialProductId={initialProductId}
                 getCoupons={getCouponsForProduct}
                 autoSlide={settings.autoSlideProductImages || false}

@@ -983,6 +983,187 @@ export const BentoGrid = ({
   );
 };
 
+// ───────────────────────────── Showcase Bento ─────────────────────────────
+// A separate layout from Bento Box. Each tile is one full product picture with the name and
+// price on it. A small round arrow in the corner opens the product details (same details window
+// as the other layouts, where the shopper picks a size and adds to cart or rents).
+const ShowcaseTile = ({
+  product, kind, brandColors, brandFonts, stockMap, addToCartLabel, onAddToCart,
+  autoOpen, applicableCoupons, autoSlide, onProductOpen, onProductClose,
+}) => {
+  const rentalCtx = useRental();
+  const rent = rentalInfo(product, rentalCtx);
+  const [openMode, setOpenMode] = useState('buy');
+  const images = imgUrls(product);
+  const stockOf = (id) => (id && product?.rental?.mode !== 'rent' && Object.keys(stockMap || {}).length ? (stockMap[String(id)] ?? null) : null);
+  const sizeOOS = (id) => { const st = stockOf(id); return st !== null && st <= 0; };
+  const firstBuyable = (sizes) => (sizes || []).find((s) => !sizeOOS(s.id)) || (sizes || [])[0] || null;
+  const [vId, setVId] = useState(() => {
+    const vs = product.variations || [];
+    return (vs.find((v) => (v.sizes || []).some((s) => !sizeOOS(s.id))) || vs[0] || {}).id ?? null;
+  });
+  const variation = (product.variations || []).find((v) => v.id === vId) || product.variations?.[0] || null;
+  const [sId, setSId] = useState(() => firstBuyable(variation?.sizes)?.id ?? null);
+  const size = (variation?.sizes || []).find((s) => s.id === sId) || firstBuyable(variation?.sizes);
+  const [qty, setQty] = useState(1);
+  const [justAdded, setJustAdded] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(false);
+  const [imgIdx, setImgIdx] = useState(() => variantImageIndex(variation, images.length));
+  const ref = useRef(null);
+
+  const productOOS = (product.variations || []).length > 0 &&
+    product.variations.every((v) => (v.sizes || []).every((s) => sizeOOS(s.id)));
+  const selectedOOS = size ? sizeOOS(size.id) : true;
+  const blocked = productOOS || selectedOOS;
+
+  const primary = brandColors.primary || '#25D366';
+  const headingFont = brandFonts?.heading || 'Inter';
+  const bodyFont = brandFonts?.body || 'Inter';
+  const price = parseFloat(size?.price) || 0;
+  const discount = product.discount || 0;
+  const original = discount > 0 ? price / (1 - discount / 100) : price;
+  const coupons = couponsFor(applicableCoupons, product, variation?.id, size?.id);
+  const couponLine = coupons.length ? couponText(coupons[0]) : null;
+
+  useEffect(() => {
+    if (!autoOpen) return undefined;
+    const raf = requestAnimationFrame(() => {
+      ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlight(true);
+    });
+    const openT = setTimeout(() => setOpen(true), 450);
+    const hlT = setTimeout(() => setHighlight(false), 3500);
+    return () => { cancelAnimationFrame(raf); clearTimeout(openT); clearTimeout(hlT); };
+  }, [autoOpen]);
+
+  useEffect(() => {
+    if (!autoSlide || images.length <= 1 || open) return undefined;
+    const t = setInterval(() => setImgIdx((i) => (i + 1) % images.length), 2800);
+    return () => clearInterval(t);
+  }, [autoSlide, images.length, open]);
+
+  const wasOpenRef = useRef(false);
+  useEffect(() => {
+    if (open) { wasOpenRef.current = true; if (onProductOpen) onProductOpen(product); }
+    else if (wasOpenRef.current) { wasOpenRef.current = false; if (onProductClose) onProductClose(); }
+  }, [open]);
+
+  const pickVariation = (id) => {
+    const v = (product.variations || []).find((x) => String(x.id) === String(id));
+    if (!v) return;
+    setVId(v.id);
+    setSId(firstBuyable(v.sizes)?.id ?? null);
+    setImgIdx(variantImageIndex(v, images.length));
+  };
+  const add = () => {
+    if (!variation || !size || blocked) return;
+    for (let i = 0; i < qty; i++) onAddToCart(product.id, variation.id, size.id);
+    setQty(1);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1100);
+  };
+  const openDetails = () => { setOpenMode(rent.rentOnly ? 'rent' : 'buy'); setOpen(true); };
+
+  const big = kind === 'big';
+  const spanCls = kind === 'big' ? 'col-span-2 row-span-2' : kind === 'wide' ? 'col-span-2' : kind === 'tall' ? 'row-span-2' : '';
+  const img = images[imgIdx] || images[0];
+  const showPrice = rent.rentOnly ? rent.fromLabel : `₹${price.toFixed(0)}`;
+
+  return (
+    <article
+      ref={ref}
+      data-testid="showcase-tile"
+      className={`${spanCls} relative overflow-hidden rounded-2xl`}
+      style={{
+        backgroundColor: `${primary}18`,
+        opacity: productOOS ? 0.8 : 1,
+        scrollMarginTop: 80,
+        boxShadow: highlight ? `0 0 0 3px ${primary}` : undefined,
+        transition: 'box-shadow .3s',
+      }}
+    >
+      {img
+        ? <img src={img} alt={product.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+        : <div className="absolute inset-0 flex items-center justify-center text-5xl font-bold opacity-30" style={{ color: primary, fontFamily: headingFont }}>{(product.name || '?').charAt(0)}</div>}
+      <div className="absolute inset-x-0 bottom-0 h-3/5 pointer-events-none" style={{ background: 'linear-gradient(to top, rgba(0,0,0,.62), rgba(0,0,0,0))' }} />
+      {discount > 0 && !productOOS && (
+        <span className="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: primary, color: '#fff' }}>-{Math.round(discount)}%</span>
+      )}
+      {productOOS && <span className="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-gray-700">Out of stock</span>}
+      <div className="absolute left-3 bottom-3 right-14 min-w-0 text-white">
+        <h4 className={`font-bold leading-tight line-clamp-2 ${big ? 'text-lg' : 'text-sm'}`} style={{ fontFamily: headingFont }}>{product.name}</h4>
+        <div className={`font-semibold mt-0.5 ${big ? 'text-base' : 'text-xs'}`} style={{ fontFamily: bodyFont }}>
+          {showPrice}
+          {discount > 0 && !productOOS && <span className="ml-1.5 line-through opacity-70 font-normal">₹{original.toFixed(0)}</span>}
+        </div>
+      </div>
+      <button
+        type="button"
+        data-testid="showcase-arrow"
+        aria-label={`View details of ${product.name}`}
+        onClick={openDetails}
+        className="absolute right-3 bottom-3 w-9 h-9 rounded-full flex items-center justify-center bg-[#111] text-white border-0 shadow-md transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+      </button>
+      {open && (
+        <ProductDetailModal
+          product={product} images={images} imgIdx={imgIdx} setImgIdx={setImgIdx}
+          variation={variation} size={size} onPickVariation={pickVariation} onPickSize={(id) => setSId(id)} sizeOOS={sizeOOS}
+          price={price} original={original} discount={discount} couponLine={couponLine}
+          qty={qty} setQty={setQty} onAdd={() => { add(); setOpen(false); setOpenMode('buy'); }}
+          blocked={blocked} justAdded={justAdded} addToCartLabel={addToCartLabel}
+          brandColors={brandColors} brandFonts={brandFonts} onClose={() => { setOpen(false); setOpenMode('buy'); }}
+          initialMode={openMode}
+        />
+      )}
+    </article>
+  );
+};
+
+// Pattern repeats every 5 tiles on desktop (4 columns) and every 3 on phone/tablet (2 columns),
+// so the grid has no holes. An incomplete last group uses small tiles.
+const showcaseKind = (i, total, wide) => {
+  const size = wide ? 5 : 3;
+  const g = Math.floor(i / size);
+  if ((g + 1) * size > total) return 'small';
+  const k = i % size;
+  if (wide) return (g % 2 === 0 ? ['big', 'small', 'small', 'small', 'small'] : ['tall', 'wide', 'tall', 'small', 'small'])[k];
+  return (g % 2 === 0 ? ['wide', 'small', 'small'] : ['tall', 'small', 'small'])[k];
+};
+
+export const ShowcaseGrid = ({
+  products, brandColors, brandFonts, device, onAddToCart, stockMap,
+  addToCartLabel, initialProductId, getCoupons, autoSlide, onProductOpen, onProductClose,
+}) => {
+  const wide = device === 'desktop';
+  return (
+    <div
+      className={`grid ${wide ? 'grid-cols-4 gap-4' : 'grid-cols-2 gap-2.5'}`}
+      style={{ gridAutoFlow: 'row dense', gridAutoRows: wide ? '200px' : '150px' }}
+    >
+      {products.map((product, i) => (
+        <ShowcaseTile
+          key={product.id}
+          product={product}
+          kind={showcaseKind(i, products.length, wide)}
+          brandColors={brandColors}
+          brandFonts={brandFonts}
+          onAddToCart={onAddToCart}
+          stockMap={stockMap}
+          addToCartLabel={addToCartLabel}
+          autoOpen={initialProductId !== null && initialProductId !== undefined && String(product.id) === String(initialProductId)}
+          applicableCoupons={getCoupons ? getCoupons(product) : []}
+          autoSlide={autoSlide}
+          onProductOpen={onProductOpen}
+          onProductClose={onProductClose}
+        />
+      ))}
+    </div>
+  );
+};
+
 // ───────────────────────────── Marketplace ─────────────────────────────
 // Category icon row on top, then a dense card grid (4 columns on desktop, 2 on phone and tablet).
 // Only real data is shown: the discount badge appears when the product has a discount set.
