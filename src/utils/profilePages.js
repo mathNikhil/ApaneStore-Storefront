@@ -63,3 +63,15 @@ export function parseProfileSlug(pathname = window.location.pathname) {
   if (!m) return null;
   try { return decodeURIComponent(m[1]).replace(/\/+$/, ''); } catch (_) { return m[1]; }
 }
+
+// Pictures on a profile page. About Us keeps its old key (aboutImages); other pages use pages.pageImages[id].
+// Layout is 'top' (default) or 'sides' (left and right).
+export function pageImages(id, pages) {
+  const p = pages || {};
+  const raw = id === 'about' ? p.aboutImages : (p.pageImages && p.pageImages[id]);
+  return Array.isArray(raw) ? raw.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)).slice(0, 4) : [];
+}
+export function pageLayout(id, pages) {
+  const l = pages && pages.imageLayout && pages.imageLayout[id];
+  return l === 'sides' ? 'sides' : 'top';
+}

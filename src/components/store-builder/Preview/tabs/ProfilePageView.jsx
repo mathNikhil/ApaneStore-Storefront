@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { pageBySlug, pageHasContent, aboutText, faqItems } from '../../../../utils/profilePages';
+import { pageBySlug, pageHasContent, aboutText, faqItems, pageImages, pageLayout } from '../../../../utils/profilePages';
 
 // One store profile page (About, Contact, Returns, ...). Read-only.
 const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
@@ -13,6 +13,8 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
   const exists = !!page && pageHasContent(page.id, profile);
   const pages = profile.pages || {};
   const faqs = page && page.id === 'faq' ? faqItems(profile) : [];
+  const imgs = page ? pageImages(page.id, pages) : [];
+  const imgLayout = page ? pageLayout(page.id, pages) : 'top';
 
   // Browser tab title, and FAQ structured data for crawlers that run JavaScript.
   useEffect(() => {
@@ -52,14 +54,8 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
 
   let content = null;
   if (page.id === 'about') {
-    const imgs = Array.isArray(pages.aboutImages) ? pages.aboutImages : [];
     content = (
       <>
-        {imgs.length > 0 && (
-          <div className={`grid gap-2 mb-4 ${imgs.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
-            {imgs.map((u) => <img key={u} src={u} alt={storeName ? `${storeName} - About us` : 'About us'} loading="lazy" className="w-full rounded-lg object-cover" style={{ maxHeight: 320 }} />)}
-          </div>
-        )}
         {aboutText(profile) && <p className="text-sm leading-relaxed whitespace-pre-line" style={body}>{aboutText(profile)}</p>}
       </>
     );
@@ -134,7 +130,20 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
   return (
     <div>
       <h1 className="font-semibold text-lg mb-3" style={head}>{page.title}</h1>
-      <div className={card} style={cardStyle}>{content}</div>
+      <div className={card} style={cardStyle}>
+        {imgs.length > 0 && imgLayout === 'top' && (
+          <div className={`grid gap-2 mb-4 ${imgs.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {imgs.map((u) => <img key={u} src={u} alt={storeName ? `${storeName} - ${page.title}` : page.title} loading="lazy" className="w-full rounded-lg object-cover" style={{ maxHeight: 320 }} />)}
+          </div>
+        )}
+        <div className="flow-root">
+          {imgs.length > 0 && imgLayout === 'sides' && imgs.map((u, i) => (
+            <img key={u} src={u} alt={storeName ? `${storeName} - ${page.title}` : page.title} loading="lazy"
+              className={`rounded-lg object-cover mb-2 ${i % 2 === 0 ? 'float-left mr-3' : 'float-right ml-3'}`} style={{ width: '32%', maxHeight: 200 }} />
+          ))}
+          {content}
+        </div>
+      </div>
     </div>
   );
 };
