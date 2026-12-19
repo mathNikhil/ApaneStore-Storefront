@@ -64,14 +64,50 @@ export function parseProfileSlug(pathname = window.location.pathname) {
   try { return decodeURIComponent(m[1]).replace(/\/+$/, ''); } catch (_) { return m[1]; }
 }
 
-// Pictures on a profile page. About Us keeps its old key (aboutImages); other pages use pages.pageImages[id].
-// Layout is 'top' (default) or 'sides' (left and right).
-export function pageImages(id, pages) {
-  const p = pages || {};
-  const raw = id === 'about' ? p.aboutImages : (p.pageImages && p.pageImages[id]);
-  return Array.isArray(raw) ? raw.filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u)).slice(0, 4) : [];
+// ---- Page sections: each paragraph can carry ONE picture, placed top, left or right. ----
+// Saved in profile.pages.sections[id] = [{ t, image, placement }]. The plain text fields
+// (aboutUs, returnPolicy, shippingInfo, pages.privacy, pages.terms) are kept in sync with
+// the paragraphs, so SEO and every older reader keep working. If someone changes the plain
+// text without the sections (old data, AI writer), the sections are rebuilt from the text.
+export const SECTION_PLACEMENTS = ['top', 'left', 'right'];
+export const SECTION_TEXT_PAGES = ['about', 'returns', 'shipping', 'privacy', 'terms'];
+
+const legacyText = (id, profile) => {
+  const p = profile || {};
+  const pages = p.pages || {};
+  switch (id) {
+    case 'about': return aboutText(p);
+    case 'returns': return has(p.returnPolicy) ? p.returnPolicy.trim() : '';
+    case 'shipping': return has(p.shippingInfo) ? p.shippingInfo.trim() : '';
+    case 'privacy': return has(pages.privacy) ? pages.privacy.trim() : '';
+    case 'terms': return has(pages.terms) ? pages.terms.trim() : '';
+    default: return '';
+  }
+};
+export const splitParagraphs = (text) => String(text || '').split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
+const okUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : '');
+const okPlacement = (v) => (SECTION_PLACEMENTS.indexOf(v) >= 0 ? v : 'top');
+const joinText = (list) => list.map((s) => String((s && s.t) || '').trim()).filter(Boolean).join('\n\n');
+
+// Sections for the editor (empty paragraphs are kept, there is always at least one).
+export function editorSections(id, profile) {
+  const text = legacyText(id, profile);
+  const pages = (profile && profile.pages) || {};
+  const saved = pages.sections && pages.sections[id];
+  if (Array.isArray(saved) && saved.length && joinText(saved) === splitParagraphs(text).join('\n\n')) {
+    return saved.map((s) => ({ t: String((s && s.t) || ''), image: okUrl(s && s.image), placement: okPlacement(s && s.placement) }));
+  }
+  const paras = splitParagraphs(text);
+  const old = id === 'about' && Array.isArray(pages.aboutImages) ? pages.aboutImages : [];
+  const list = paras.map((t, i) => ({ t, image: okUrl(old[i]), placement: 'top' }));
+  return list.length ? list : [{ t: '', image: '', placement: 'top' }];
 }
-export function pageLayout(id, pages) {
-  const l = pages && pages.imageLayout && pages.imageLayout[id];
-  return l === 'sides' ? 'sides' : 'top';
+// Sections for showing on the store (text and/or picture, nothing empty).
+export function pageSections(id, profile) {
+  return editorSections(id, profile).filter((s) => has(s.t) || s.image).map((s) => ({ ...s, t: s.t.trim() }));
 }
+export function sectionsToText(list) { return joinText(list); }
+
+// Kept so older builds of the removed PageImagesField keep compiling. Not used any more.
+export const pageImages = () => [];
+export const pageLayout = () => 'top';

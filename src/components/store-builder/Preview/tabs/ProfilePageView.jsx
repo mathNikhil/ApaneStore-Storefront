@@ -1,7 +1,31 @@
 import React, { useEffect } from 'react';
-import { pageBySlug, pageHasContent, aboutText, faqItems, pageImages, pageLayout } from '../../../../utils/profilePages';
+import { pageBySlug, pageHasContent, aboutText, faqItems, pageSections } from '../../../../utils/profilePages';
 
 // One store profile page (About, Contact, Returns, ...). Read-only.
+// One paragraph with at most one picture. The picture is shown in full (never cropped).
+// placement: top = above the text; left / right = beside the text, text wraps around it.
+function SectionBlock({ s, alt, body }) {
+  const placement = s.placement === 'left' || s.placement === 'right' ? s.placement : 'top';
+  const img = s.image ? (
+    <img
+      src={s.image}
+      alt={alt}
+      loading="lazy"
+      className={placement === 'top' ? 'block w-full h-auto rounded-lg mb-3' : `h-auto rounded-lg mb-2 ${placement === 'left' ? 'float-left mr-3' : 'float-right ml-3'}`}
+      style={placement === 'top' ? undefined : { width: '40%', maxWidth: 280 }}
+    />
+  ) : null;
+  return (
+    <div className="flow-root mb-4 last:mb-0">
+      {img}
+      {s.t ? <p className="text-sm leading-relaxed whitespace-pre-line" style={body}>{s.t}</p> : null}
+    </div>
+  );
+}
+function SectionList({ list, alt, body }) {
+  return <div>{list.map((s, i) => <SectionBlock key={i} s={s} alt={alt} body={body} />)}</div>;
+}
+
 const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
   const profile = (data && data.profile) || {};
   const brand = (data && data.brand) || {};
@@ -13,8 +37,6 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
   const exists = !!page && pageHasContent(page.id, profile);
   const pages = profile.pages || {};
   const faqs = page && page.id === 'faq' ? faqItems(profile) : [];
-  const imgs = page ? pageImages(page.id, pages) : [];
-  const imgLayout = page ? pageLayout(page.id, pages) : 'top';
 
   // Browser tab title, and FAQ structured data for crawlers that run JavaScript.
   useEffect(() => {
@@ -52,13 +74,10 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
     );
   }
 
+  const altText = storeName ? `${storeName} - ${page.title}` : page.title;
   let content = null;
   if (page.id === 'about') {
-    content = (
-      <>
-        {aboutText(profile) && <p className="text-sm leading-relaxed whitespace-pre-line" style={body}>{aboutText(profile)}</p>}
-      </>
-    );
+    content = <SectionList list={pageSections('about', profile)} alt={altText} body={body} />;
   } else if (page.id === 'contact') {
     const branches = (profile.storeLocations || []).filter((l) => l && (isService ? l.name : (l.name && l.address)));
     content = (
@@ -115,35 +134,19 @@ const ProfilePageView = ({ slug, data, onBack, onOpenPage: _unused }) => {
               <span>{f.q}</span>
               <span className="material-symbols-outlined text-base">expand_more</span>
             </summary>
-            <p className="text-sm leading-relaxed whitespace-pre-line mt-2" style={body}>{f.a}</p>
+            <div className="mt-2"><SectionBlock s={{ t: f.a, image: /^https?:\/\//i.test(f.image || '') ? f.image : '', placement: f.placement }} alt={altText} body={body} /></div>
           </details>
         ))}
       </div>
     );
   } else {
-    const text = page.id === 'returns' ? profile.returnPolicy
-      : page.id === 'shipping' ? profile.shippingInfo
-      : page.id === 'privacy' ? pages.privacy : pages.terms;
-    content = <p className="text-sm leading-relaxed whitespace-pre-line" style={body}>{text}</p>;
+    content = <SectionList list={pageSections(page.id, profile)} alt={altText} body={body} />;
   }
 
   return (
     <div>
       <h1 className="font-semibold text-lg mb-3" style={head}>{page.title}</h1>
-      <div className={card} style={cardStyle}>
-        {imgs.length > 0 && imgLayout === 'top' && (
-          <div className={`grid gap-2 mb-4 ${imgs.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
-            {imgs.map((u) => <img key={u} src={u} alt={storeName ? `${storeName} - ${page.title}` : page.title} loading="lazy" className="w-full rounded-lg object-cover" style={{ maxHeight: 320 }} />)}
-          </div>
-        )}
-        <div className="flow-root">
-          {imgs.length > 0 && imgLayout === 'sides' && imgs.map((u, i) => (
-            <img key={u} src={u} alt={storeName ? `${storeName} - ${page.title}` : page.title} loading="lazy"
-              className={`rounded-lg object-cover mb-2 ${i % 2 === 0 ? 'float-left mr-3' : 'float-right ml-3'}`} style={{ width: '32%', maxHeight: 200 }} />
-          ))}
-          {content}
-        </div>
-      </div>
+      <div className={card} style={cardStyle}>{content}</div>
     </div>
   );
 };
