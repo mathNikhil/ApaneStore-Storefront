@@ -34,6 +34,7 @@ const mapConfigToBuilderData = (config) => ({
       ? config.products.banner.textShadow : true,
     categoryImageShape: config?.products?.categoryImageShape || 'circle',
     categoryImageSize: config?.products?.categoryImageSize || 'S',
+    showCategories: config?.products?.showCategories !== false,
     listingLayout: config?.products?.listingLayout || 'classic',
     autoSlideProductImages: config?.products?.autoSlideProductImages || false,
     enableImageZoom: config?.products?.enableImageZoom !== false,

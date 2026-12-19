@@ -204,6 +204,7 @@ const StorefrontApp = ({
     enableProductSearch: builderData.products.enableProductSearch,
     settings: {
       categoryImageSize: builderData.products.categoryImageSize || 'S',
+      showCategories: builderData.products.showCategories !== false,
       categoryImageShape: builderData.products.categoryImageShape || 'circle',
       listingLayout: builderData.products.listingLayout || 'classic',
       autoSlideProductImages: builderData.products.autoSlideProductImages || false,

@@ -36,7 +36,10 @@ const PreviewHomeTab = ({
     (categories || []).forEach((c) => (c.products || []).forEach((p) => m.set(String(p.id), c.name)));
     return m;
   }, [categories]);
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedCategoryRaw, setSelectedCategory] = useState('all');
+  // Owner can hide categories in Step 2 (small catalogue: the bar only wastes screen space).
+  const catsShown = settings.showCategories !== false;
+  const selectedCategory = catsShown ? selectedCategoryRaw : 'all';
   // Category deep links: /category/<name-slug>. Crawlers get a real page for each
   // category from the server; here a visitor opening that URL lands on the same
   // category, and picking a category keeps the address bar in step.
@@ -278,7 +281,7 @@ const PreviewHomeTab = ({
         </div>
       )}
 
-      {allCategories.length > 0 && listingLayout !== 'split' && listingLayout !== 'marketplace' && (
+      {catsShown && allCategories.length > 0 && listingLayout !== 'split' && listingLayout !== 'marketplace' && (
         <div className="pt-1 pb-3 border-b border-[#e0e3e6] overflow-x-auto hide-scrollbar">
           <div className="flex gap-3 min-w-max items-center">
             <button
@@ -368,7 +371,7 @@ const PreviewHomeTab = ({
           </div>
         </div>
       )}
-      {listingLayout === 'marketplace' && allCategories.length > 0 && (
+      {catsShown && listingLayout === 'marketplace' && allCategories.length > 0 && (
         <MarketplaceCategoryRow
           categories={allCategories}
           selectedCategory={selectedCategory}
@@ -537,7 +540,7 @@ const PreviewHomeTab = ({
           const splitCols = { mobile: 'grid-cols-1', tablet: 'grid-cols-2', desktop: 'grid-cols-3' }[device] || 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
           return (
             <div className="flex gap-3 items-start">
-              <SplitCategoryRail
+              {catsShown && <SplitCategoryRail
                 categories={allCategories}
                 selectedCategory={selectedCategory}
                 onSelect={(id) => { selectCategory(id); clearSearch(); }}
@@ -546,7 +549,7 @@ const PreviewHomeTab = ({
                 brand={brand}
                 device={device}
                 imgShape={imgShape}
-              />
+              />}
               <section className="flex-1 min-w-0" aria-label="Products">
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-sm font-bold" style={{ color: brand.colors.fontHeader || '#191C1E', fontFamily: brandFonts.heading }}>{heading}</h3>

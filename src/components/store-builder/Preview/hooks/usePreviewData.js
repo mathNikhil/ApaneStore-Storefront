@@ -141,6 +141,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     settings: {
       enableImageZoom: builderData.enableImageZoom !== false,
       categoryImageSize: builderData.settings?.categoryImageSize || builderData.categoryImageSize || 'S',
+      showCategories: (builderData.settings?.showCategories ?? builderData.showCategories) !== false,
       categoryImageShape: builderData.settings?.categoryImageShape || builderData.categoryImageShape || 'circle',
       autoSlideProductImages: builderData.settings?.autoSlideProductImages || builderData.autoSlideProductImages || false,
       listingLayout: builderData.settings?.listingLayout || builderData.listingLayout || 'classic',
@@ -316,6 +317,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
           // Read the settings whether they arrive nested (settings.x) or flat (x), so the
           // live storefront and the builder preview can never drift apart again.
           categoryImageSize: builderData.settings?.categoryImageSize || builderData.categoryImageSize || prev.settings?.categoryImageSize || 'S',
+          showCategories: (builderData.settings?.showCategories ?? builderData.showCategories ?? prev.settings?.showCategories) !== false,
           categoryImageShape: builderData.settings?.categoryImageShape || builderData.categoryImageShape || prev.settings?.categoryImageShape || 'circle',
           autoSlideProductImages: (builderData.settings?.autoSlideProductImages ?? builderData.autoSlideProductImages ?? prev.settings?.autoSlideProductImages) || false,
           listingLayout: builderData.settings?.listingLayout || builderData.listingLayout || prev.settings?.listingLayout || 'classic',
