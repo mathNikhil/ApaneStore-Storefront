@@ -7,6 +7,9 @@ import StaffCounter from './components/store-builder/Preview/StaffCounter';
 import { parseProfileSlug } from './utils/profilePages';
 import { setStockInfo } from './rental/stockInfo';
 import { rentalApi } from './rental/rentalApi';
+import { initClarity } from './utils/clarity';
+import { initVisitorTracker } from './utils/visitorTracker';
+import ConsentBanner from './components/ConsentBanner';
 
 const mapConfigToBuilderData = (config) => ({
   ...config,
@@ -48,6 +51,16 @@ function App() {
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [lookupKey, setLookupKey] = useState(null);
   const [staffLogin, setStaffLogin] = useState(false);
+  // Visitor analytics: start Clarity once the store is known (its own project if the owner connected one).
+  useEffect(() => {
+    if (!store || !store.id) return;
+    initClarity(store.clarity_project_id, store.subdomain);
+  }, [store && store.id, store && store.clarity_project_id]);
+  // The shop's own visitor numbers (anonymous count always; pages and time only if the visitor allowed it).
+  useEffect(() => {
+    if (!store || !store.id || !lookupKey) return;
+    initVisitorTracker(lookupKey);
+  }, [store && store.id, lookupKey]);
   // Rent availability (only options that are low or out are listed). Failure just means no notes are shown.
   useEffect(() => {
     if (!store || store.store_type !== 'rental' || !store.id) return;
@@ -225,17 +238,20 @@ function App() {
   };
 
   return (
-    <StorefrontApp
-      builderData={builderData}
-      storeId={store.id}
-      device={device}
-      className="min-h-screen"
-      style={{ minHeight: '100vh', backgroundColor: builderData.brand.colors.background }}
-      initialProductId={initialProductId}
-      staffLogin={staffLogin}
-      initialProfilePage={initialProfilePage}
-      stockMap={stockMap}
-    />
+    <>
+      <StorefrontApp
+        builderData={builderData}
+        storeId={store.id}
+        device={device}
+        className="min-h-screen"
+        style={{ minHeight: '100vh', backgroundColor: builderData.brand.colors.background }}
+        initialProductId={initialProductId}
+        staffLogin={staffLogin}
+        initialProfilePage={initialProfilePage}
+        stockMap={stockMap}
+      />
+      <ConsentBanner buttonColor={builderData.brand.colors.button} buttonLabelColor={builderData.brand.colors.buttonLabel} />
+    </>
   );
 }
 

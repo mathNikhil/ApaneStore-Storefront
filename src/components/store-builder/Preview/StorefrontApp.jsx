@@ -19,6 +19,8 @@ import { ReviewsProvider } from './reviews/ReviewsContext';
 import { readStaffMarker, endStaffCustomer } from './StaffCounter';
 import QRScannerModal from './components/qr/QRScannerModal';
 import ScannedProductModal from './components/qr/ScannedProductModal';
+import { setTrackedPage, trackEvent } from '../../../utils/visitorTracker';
+import { parseProductIdFromPath } from '../../../utils/productSlug';
 
 const StorefrontApp = ({
   staffLogin = false,
@@ -299,7 +301,7 @@ const StorefrontApp = ({
 
   const {
     storeData,
-    addToCart,
+    addToCart: addToCartBase,
     removeFromCart,
     updateQuantity,
     updateSlots,
@@ -316,6 +318,36 @@ const StorefrontApp = ({
     refreshProfile,
     updateProfileInfo,
   } = usePreviewData(flattenedData, storeId, customerToken);
+
+  // Same as before, plus one anonymous "added to cart" count (only sent if the visitor allowed tracking).
+  const addToCart = (product, ...rest) => {
+    try { trackEvent('add_to_cart', product && product.id); } catch (e) { /* never block adding to cart */ }
+    return addToCartBase(product, ...rest);
+  };
+
+  // Tell the visitor analytics which page the visitor is on (the product page is a pop-up that only changes the address).
+  const trackRef = useRef({});
+  trackRef.current = { activeTab, profilePage, products: storeData.products };
+  useEffect(() => {
+    const tick = () => {
+      try {
+        const { activeTab: tab, profilePage: pp, products } = trackRef.current;
+        if (tab === 'home') {
+          const pid = parseProductIdFromPath();
+          if (pid) {
+            const prod = (products || []).find((x) => String(x.id) === String(pid));
+            setTrackedPage('product', pid, prod && prod.name);
+          } else setTrackedPage('home');
+        } else if (tab === 'cart') setTrackedPage('cart');
+        else if (tab === 'orders') setTrackedPage('orders');
+        else if (tab === 'profile') setTrackedPage(pp ? 'info' : 'profile');
+        else setTrackedPage('other');
+      } catch (e) { /* never break the shop */ }
+    };
+    tick();
+    const t = setInterval(tick, 700);
+    return () => clearInterval(t);
+  }, []);
 
   const handleAddToCart = (productId, variationId, sizeId) => {
     const allProducts = storeData.products || [];
@@ -636,6 +668,8 @@ const StorefrontApp = ({
             <p className="px-4 pt-3 pb-2 text-center text-[11px]" style={{ color: 'var(--color-font-body)', opacity: 0.75 }}>
               Built with{' '}
               <a href="https://aapnaestore.com/profile/aboutus?utm_source=storefront&utm_medium=footer&utm_campaign=built-with" target="_blank" rel="noopener" style={{ textDecoration: 'underline' }}>AapnaEstore</a>
+              {' · '}
+              <button type="button" onClick={() => window.dispatchEvent(new Event('ae-open-consent'))} style={{ textDecoration: 'underline' }}>Privacy choices</button>
             </p>
           )}
         </div>

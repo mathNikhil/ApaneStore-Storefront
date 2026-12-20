@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { RentalInfoBox, RentalBill, payToday, money as rentMoney } from '../../../../rental/RentalCartSection';
+import { setCheckoutOpen } from '../../../../utils/visitorTracker';
 
 // ✅ New brand color system (see design discussion): brand.colors.font
 // replaced by fontHeader (used on heading tags h1-h4) and fontBody (used
@@ -15,6 +16,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   const serviceDefaultOrderType = isService ? 'delivery' : undefined;
   const { cart, brand, payment, profile } = data;
   const [showCheckout, setShowCheckout] = useState(false);
+  // Visitor analytics: the checkout screen counts as its own page (only recorded if the visitor allowed tracking).
+  useEffect(() => { setCheckoutOpen(showCheckout); return () => setCheckoutOpen(false); }, [showCheckout]);
   const [selectedPayment, setSelectedPayment] = useState(payment?.defaultPayment || 'cod');
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
