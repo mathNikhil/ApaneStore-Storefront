@@ -26,12 +26,12 @@ const GROUP = {
   active: ['confirmed', 'dispatched', 'delivered', 'accepted', 'return_requested', 'return_in_transit'],
   done: ['returned', 'inspection', 'refund_initiated', 'refund_paid', 'closed', 'declined', 'cancelled', 'expired'],
 };
+// The store sends products either as a flat list or grouped in categories; accept both.
+const allProducts = (products) => Array.isArray(products) ? products : [].concat(...(((products && products.categories) || []).map(c => c.products || [])));
 const imageOf = (products, id) => {
-  const cats = (products && products.categories) || [];
-  for (const c of cats) for (const p of (c.products || [])) if (String(p.id) === String(id)) {
-    const im = (p.images || [])[0]; return typeof im === 'string' ? im : im && (im.url || im.preview || im.src) || '';
-  }
-  return '';
+  const p = allProducts(products).find(x => String(x.id) === String(id));
+  if (!p) return '';
+  const im = (p.images || [])[0]; return typeof im === 'string' ? im : im && (im.url || im.preview || im.src) || '';
 };
 
 
@@ -101,6 +101,76 @@ function RefundBox({ r, ctx, primary, body, head, onSaved }) {
   );
 }
 
+
+// Rent again: same item, same quantity, same length. The customer only picks new dates.
+const pad2 = (n) => String(n).padStart(2, '0');
+const istParts = (ms) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return { d: `${p.year}-${p.month}-${p.day}`, t: `${p.hour}:${p.minute}` };
+};
+const findProd = (products, id) => allProducts(products).find(p => String(p.id) === String(id)) || null;
+function RentAgain({ r, ctx, products, primary, body, head, onClose, onAdded }) {
+  const product = findProd(products, r.product_id);
+  const len = Math.max(3600000, new Date(r.requested_end).getTime() - new Date(r.requested_start).getTime());
+  const first = istParts(Math.ceil((Date.now() + 3600000) / 3600000) * 3600000);
+  const [sd, setSd] = useState(first.d); const [st, setSt] = useState(first.t);
+  const [qty, setQty] = useState(Number(r.quantity) || 1);
+  const [quote, setQuote] = useState(null); const [err, setErr] = useState('');
+  const start = sd && st ? `${sd}T${st}:00+05:30` : null;
+  const endMs = start ? new Date(start).getTime() + len : 0;
+  const e = endMs ? istParts(endMs) : null;
+  const end = e ? `${e.d}T${e.t}:00+05:30` : null;
+  const startOk = start && new Date(start).getTime() > Date.now() - 60000;
+  const variantKey = r.variant_key || '';
+  useEffect(() => {
+    setErr(''); if (!start || !end || !startOk) { setQuote(null); return; }
+    let live = true;
+    const t = setTimeout(async () => {
+      try { const q = await rentalApi.quote(ctx.storeId, ctx.customerToken, { productId: r.product_id, start, end, quantity: qty, variantKey }); if (live) setQuote(q); }
+      catch (x) { if (live) { setQuote(null); setErr(x.message); } }
+    }, 350);
+    return () => { live = false; clearTimeout(t); };
+  }, [start, end, qty]);
+  const label = (String(r.product_name || '').match(/\s\(([^()]+)\)$/) || [])[1] || '';
+  const name = product ? product.name : String(r.product_name || '').replace(/\s\([^()]+\)$/, '');
+  const can = !!product && startOk && quote && quote.available !== false && !err;
+  const add = () => {
+    if (!can) return;
+    const gstOn = product.gstRate !== null && product.gstRate !== undefined && product.gstRate !== '' && ctx.gstEnabled;
+    ctx.cart.add({ id: `${r.product_id}-${Date.now()}`, productId: r.product_id, name, variantLabel: label, variantKey,
+      gstPercent: gstOn ? Number(product.gstRate) : null, rates: (product.rental && product.rental.rates) || {},
+      deposit: quote.depositAmount != null ? Number(quote.depositAmount) / (Number(qty) || 1) : (Number(product.rental && product.rental.deposit) || 0),
+      start, end, quantity: qty, note: '' });
+    onAdded();
+  };
+  const field = 'w-full border border-gray-300 rounded-lg px-2 py-2 text-sm bg-white';
+  return (
+    <div className="mt-3 pt-3 border-t border-[#f2f4f7]" data-testid="rent-again-panel">
+      <p className="text-sm font-semibold mb-2" style={{ color: head }}>Rent {name}{label ? ` (${label})` : ''} again</p>
+      {!product && <p className="text-xs text-red-600 mb-2">The store no longer lists this item.</p>}
+      <div className="grid grid-cols-2 gap-2 mb-2">
+        <div><label className="text-xs" style={{ color: body }}>Start date</label><input type="date" className={field} value={sd} min={istParts(Date.now()).d} onChange={(x) => setSd(x.target.value)} data-testid="ra-date" /></div>
+        <div><label className="text-xs" style={{ color: body }}>Start time</label><input type="time" className={field} value={st} onChange={(x) => setSt(x.target.value)} data-testid="ra-time" /></div>
+      </div>
+      <div className="flex items-center gap-2 mb-2 text-xs" style={{ color: body }}>
+        <span>Quantity</span>
+        <button type="button" onClick={() => setQty(q => Math.max(1, q - 1))} className="w-7 h-7 rounded-full border border-gray-300">−</button>
+        <span className="w-6 text-center">{qty}</span>
+        <button type="button" onClick={() => setQty(q => Math.min(20, q + 1))} className="w-7 h-7 rounded-full border border-gray-300">+</button>
+        {e && <span className="ml-auto">Same length. Ends {when(end)}</span>}
+      </div>
+      {!startOk && <p className="text-xs text-red-600 mb-2">Pick a start time in the future.</p>}
+      {err && <p className="text-xs text-red-600 mb-2" data-testid="ra-error">{err}</p>}
+      {quote && quote.available === false && <p className="text-xs text-red-600 mb-2" data-testid="ra-unavailable">Not available for these dates. Try another start time.</p>}
+      {quote && quote.available !== false && <p className="text-xs mb-2" data-testid="ra-price" style={{ color: body }}>Rent {money(quote.rentalAmount)}{Number(quote.gstAmount) > 0 ? ` + ${money(quote.gstAmount)} GST` : ''}{quote.depositAmount > 0 ? `, refundable deposit ${money(quote.depositAmount)}` : ''}</p>}
+      <div className="flex gap-2">
+        <button type="button" disabled={!can} onClick={add} data-testid="ra-add" className="px-3 py-1.5 text-xs font-semibold rounded-lg text-white disabled:opacity-50" style={{ background: primary }}>Add to rental cart</button>
+        <button type="button" onClick={onClose} className="px-3 py-1.5 text-xs underline" style={{ color: body }}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
 export default function MyRentals({ ctx, colors = {}, products = null, store = null }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
@@ -108,6 +178,8 @@ export default function MyRentals({ ctx, colors = {}, products = null, store = n
   const [tracking, setTracking] = useState('');
   const [filter, setFilter] = useState('all');
   const [open, setOpen] = useState(null);
+  const [again, setAgain] = useState(null);
+  const [addedMsg, setAddedMsg] = useState('');
   const primary = colors.primary || '#006d2f', head = colors.fontHeader || '#191C1E', body = colors.fontBody || '#556067', bg = colors.background || '#FFFFFF', second = colors.secondary || '#d1d5db';
   const load = async () => {
     try { setRows(await rentalApi.mine(ctx.storeId, ctx.customerToken)); setErr(''); }
@@ -129,6 +201,7 @@ export default function MyRentals({ ctx, colors = {}, products = null, store = n
           <button key={k} onClick={() => setFilter(k)} className="px-3 py-1.5 rounded-full text-sm font-medium transition-colors border-2 bg-transparent" style={pill(filter === k)}>{l}</button>))}
       </div>
       {err && <p className="text-sm text-red-600 mb-2">{err}</p>}
+      {addedMsg && <p className="text-sm mb-2" data-testid="ra-added" style={{ color: body }}>{addedMsg} {ctx.goToCart && <button className="underline bg-transparent" style={{ color: primary }} onClick={ctx.goToCart}>Go to cart</button>}</p>}
       {!ctx.customerToken ? (
         <div className="text-center py-12" style={{ color: body }}><p>Log in to see your rentals.</p></div>
       ) : rows === null ? (
@@ -189,6 +262,7 @@ export default function MyRentals({ ctx, colors = {}, products = null, store = n
                     {modesFor(ctx.settings).map(([k, l]) => <button key={k} onClick={() => run(() => rentalApi.requestReturn(ctx.storeId, ctx.customerToken, r.id, k))} className="block w-full text-left text-xs border border-gray-300 rounded-lg px-3 py-2 mb-1">{l}</button>)}
                     <button onClick={() => setReturning(null)} className="text-xs underline" style={{ color: body }}>Back</button>
                   </div>)}
+                {again === r.id && <RentAgain r={r} ctx={ctx} products={products} primary={primary} body={body} head={head} onClose={() => setAgain(null)} onAdded={() => { setAgain(null); setAddedMsg(`${r.product_name} added to your rental cart.`); }} />}
                 {open === r.id && (
                   <div className="mt-3 pt-3 border-t border-[#f2f4f7] text-xs space-y-1" style={{ color: body }}>
                     {r.breakdown && r.breakdown.text && <p>{r.breakdown.text}</p>}
@@ -202,6 +276,7 @@ export default function MyRentals({ ctx, colors = {}, products = null, store = n
                     {['delivered', 'accepted'].includes(r.status) && returning !== r.id && <button onClick={() => setReturning(r.id)} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: primary, color: primary }}>Return it</button>}
                     {r.status === 'pending' && <button onClick={() => withdraw(r.id)} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: second, color: body }}>Withdraw request</button>}
                     {!['pending', 'declined', 'cancelled', 'expired'].includes(r.status) && <button onClick={() => printRentalInvoice(r, LABEL[r.status], store || {})} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: second, color: body }} data-testid="rental-print">Print invoice</button>}
+                    {!['pending', 'declined', 'cancelled', 'expired'].includes(r.status) && again !== r.id && <button onClick={() => { setAgain(r.id); setAddedMsg(''); }} data-testid="rent-again" className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: primary, color: primary }}>Rent again</button>}
                     <button onClick={() => setOpen(open === r.id ? null : r.id)} className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent" style={{ borderColor: second, color: body }}>{open === r.id ? 'Hide Details' : 'View Details'}</button>
                   </div>
                 </div>

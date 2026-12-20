@@ -1479,7 +1479,10 @@ const ServiceSlotPicker = ({ item, booking, storeId, apiBase, primaryColor, font
       .then(res => {
         const list = res.success ? res.data : [];
         setStaffList(list);
-        if (list.length > 0) setActiveStaffTab(list[0].name);
+        if (list.length > 0) {
+          const pref = item.preferredStaff && list.find(x => x.name === item.preferredStaff);
+          setActiveStaffTab(pref ? pref.name : list[0].name);
+        }
       })
       .catch(() => setStaffList([]))
       .finally(() => setStaffLoading(false));

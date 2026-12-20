@@ -461,7 +461,9 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
   // ============================================
   // CART FUNCTIONS
   // ============================================
-  const addToCart = (product, variationId, sizeId) => {
+  const addToCart = (product, variationId, sizeId, preset) => {
+    // preset (optional, used by Buy again / Book again): { quantity, preferredStaff }
+    const addQty = Math.max(1, Math.min(99, parseInt(preset && preset.quantity, 10) || 1));
     setStoreData(prev => {
       const existingItem = prev.cart.items.find(
         item => item.productId === product.id && item.variationId === variationId && item.sizeId === sizeId
@@ -474,7 +476,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
             ...prev.cart,
             items: prev.cart.items.map(item =>
               item.id === existingItem.id
-                ? { ...item, quantity: item.quantity + 1 }
+                ? { ...item, quantity: item.quantity + addQty }
                 : item
             )
           }
@@ -501,7 +503,8 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
               price: parseFloat(size?.price) || 0,
               gstRate: product.gstRate ?? null,
               discount: product.discount || 0,
-              quantity: 1,
+              quantity: addQty,
+              preferredStaff: (preset && preset.preferredStaff) || '',
               image: (() => {
                 // Use variation's imageIndex to show correct variant image
                 const images = product.images || [];

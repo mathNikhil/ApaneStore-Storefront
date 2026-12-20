@@ -11,6 +11,7 @@ import { effectiveLine, sumLines } from '../../../rental/estimate';
 import { RentalContext } from '../../../rental/RentalContext';
 import MyRentals from '../../../rental/MyRentals';
 import PreviewOrdersTab from './tabs/PreviewOrdersTab';
+import RepeatLookup from './RepeatLookup';
 import PreviewProfileTab from './tabs/PreviewProfileTab';
 import { usePreviewData } from './hooks/usePreviewData';
 import { customerCartAPI, API_BASE_URL } from '../../../services/api';
@@ -469,6 +470,12 @@ const StorefrontApp = ({
           />
         ) : (
           <>
+          {(() => {
+            const sm = customerToken ? readStaffMarker(storeId) : null;
+            if (!sm || !sm.staffToken) return null;
+            return <RepeatLookup storeId={storeId} staffToken={sm.staffToken} categories={storeData.categories || []} addToCart={addToCart}
+              isService={(storeData.storeType || 'product') === 'service'} colors={storeData.brand?.colors || {}} />;
+          })()}
           <PreviewCartTab
             rental={rentalCtxValue && (rentLines.length || rentSent.length) ? {
               node: <RentalCartSection ctx={rentalCtxValue} brand={storeData.brand}

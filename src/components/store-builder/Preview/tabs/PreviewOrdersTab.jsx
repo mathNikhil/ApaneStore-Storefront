@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { resolveRepeat, addRepeats, skippedText, NOT_REPEATABLE } from '../../../../utils/repeatOrder';
 import { getOrderStatusColor, getOrderStatusIcon } from '../utils/mockOrders';
 import { customerReturnAPI } from '../../../../services/api';
 import RateYourPurchases from '../reviews/RateYourPurchases';
@@ -113,46 +114,35 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
     setShowReturnModal(true);
   };
 
-  // ✅ Re-adds this order's items to the cart using CURRENT catalog pricing
-  // and the same quantities — not the historical price at time of order.
-  // Items that no longer exist in the catalog (removed/discontinued since)
-  // are skipped, with a clear notice rather than silently failing.
+  // Buy again / Book again: puts this order's items back in the cart at TODAY'S price.
+  // Items the store removed or changed are skipped and named, no popup.
+  const [repeatNote, setRepeatNote] = useState('');
+  const [repeatAdded, setRepeatAdded] = useState(0);
+  const repeatLabel = isService ? 'Book again' : 'Buy again';
+  const categoriesOf = function() { return data && data.categories ? data.categories : []; };
   const handleReorder = function(order) {
     if (!addToCart) return;
-    const categories = data && data.categories ? data.categories : [];
+    const r = resolveRepeat(order.items || [], categoriesOf());
+    const added = addRepeats(r.ok, addToCart, isService);
+    setRepeatNote(skippedText(r.skipped, added));
+    setRepeatAdded(added);
+    // If something was skipped, stay here so the customer reads which item and why, then goes to the cart.
+    if (added > 0 && r.skipped.length === 0 && onGoToCart) onGoToCart();
+  };
 
-    let addedCount = 0;
-    let skippedCount = 0;
-
-    order.items.forEach(function (item) {
-      if (!item.productId) {
-        skippedCount++;
-        return;
-      }
-      let foundProduct = null;
-      for (const category of categories) {
-        const match = (category.products || []).find(function (p) { return p.id === item.productId; });
-        if (match) { foundProduct = match; break; }
-      }
-      if (!foundProduct) {
-        skippedCount++;
-        return;
-      }
-      for (let i = 0; i < item.quantity; i++) {
-        addToCart(foundProduct, item.variationId, item.sizeId);
-      }
-      addedCount++;
-    });
-
-    if (addedCount > 0 && onGoToCart) {
-      onGoToCart();
-    }
-    if (skippedCount > 0) {
-      alert(
-        skippedCount + ' item(s) from this order are no longer available and were skipped.' +
-        (addedCount > 0 ? ' The rest were added to your cart at current pricing.' : '')
-      );
-    }
+  // One-tap strip: the things this customer got before, newest first, each once.
+  const repeatPool = [];
+  orders.forEach(function(o) {
+    if (NOT_REPEATABLE.indexOf(o.status) !== -1) return;
+    (o.items || []).forEach(function(it) { repeatPool.push(it); });
+  });
+  const strip = resolveRepeat(repeatPool, categoriesOf()).ok.slice(0, 8);
+  const [justAdded, setJustAdded] = useState('');
+  const addOne = function(r) {
+    if (!addToCart) return;
+    addRepeats([r], addToCart, isService);
+    if (isService) { if (onGoToCart) onGoToCart(); }
+    else setJustAdded(r.name);
   };
 
   const handleReturnSubmit = async function() {
@@ -296,6 +286,38 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
 
       {/* Delivered items the customer can review now */}
       {!isService && <RateYourPurchases customerToken={customerToken} />}
+
+      {/* Buy again / Book again: one tap for things this customer already got here */}
+      {strip.length > 0 && (
+        <div className="mb-4" data-testid="repeat-strip">
+          <p className="text-sm font-semibold mb-2" style={{ color: getFontHeaderColor() }}>{isService ? 'Book again' : 'Buy it again'}</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {strip.map(function(r) {
+              const img = r.product.images && r.product.images[0] && r.product.images[0].url;
+              return (
+                <button key={r.product.id + '|' + r.variationId + '|' + r.sizeId} onClick={function() { addOne(r); }}
+                  data-testid="repeat-chip"
+                  className="flex items-center gap-2 flex-shrink-0 border-2 rounded-xl px-2 py-1.5 bg-transparent text-left"
+                  style={{ borderColor: getSecondaryColor(), maxWidth: 220 }}>
+                  {img ? <img src={img} alt="" className="w-9 h-9 rounded-lg object-cover flex-shrink-0" /> : <span className="material-symbols-outlined text-[#bbcbb9]">image</span>}
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold truncate" style={{ color: getFontHeaderColor() }}>{r.name}</span>
+                    {r.preferredStaff ? <span className="block text-[11px] truncate" style={{ color: getFontBodyColor() }}>with {r.preferredStaff}</span> : null}
+                  </span>
+                  <span className="text-xs font-bold flex-shrink-0" style={{ color: getPrimaryColor() }}>+ Add</span>
+                </button>
+              );
+            })}
+          </div>
+          {justAdded && (
+            <p className="text-xs mt-2" data-testid="repeat-added" style={{ color: getFontBodyColor() }}>
+              {justAdded} added to your cart.{' '}
+              {onGoToCart && <button className="underline bg-transparent" style={{ color: getPrimaryColor() }} onClick={onGoToCart}>Go to cart</button>}
+            </p>
+          )}
+        </div>
+      )}
+      {repeatNote && <p className="text-sm mb-3 rounded-lg px-3 py-2" data-testid="repeat-note" style={{ background: '#fff7ed', color: '#9a3412' }}>{repeatNote}{repeatAdded > 0 && onGoToCart && <button className="underline ml-2 bg-transparent font-semibold" onClick={onGoToCart}>Go to cart</button>}</p>}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-2 mb-4">
@@ -642,13 +664,14 @@ tbody td{border-bottom:1px solid #f2f4f7;vertical-align:middle;padding:3px 4px}
                       <span className="material-symbols-outlined text-xs align-middle mr-1">print</span>
                       Print Bill
                     </button>
-                    {order.status === 'delivered' && (
+                    {NOT_REPEATABLE.indexOf(order.status) === -1 && (
                       <button
+                        data-testid="repeat-order"
                         onClick={function() { handleReorder(order); }}
                         className="px-3 py-1 text-xs font-semibold rounded-lg border-2 bg-transparent"
                         style={{ borderColor: getPrimaryColor(), color: getPrimaryColor() }}
                       >
-                        Reorder
+                        {repeatLabel}
                       </button>
                     )}
                   </div>
