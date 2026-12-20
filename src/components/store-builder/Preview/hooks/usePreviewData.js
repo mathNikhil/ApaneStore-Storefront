@@ -913,6 +913,7 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
       const mappedOrders = result.data.map(o => ({
         id: o.order_id,
         date: new Date(o.created_at).toISOString().split('T')[0],
+        createdAt: o.created_at,
         deliveredAt: o.delivered_at ? new Date(o.delivered_at).toISOString().split('T')[0] : null,
         status: o.status,
         statusText: (storeData.storeType === 'service' ? SERVICE_STATUS_TEXT : ORDER_STATUS_TEXT)[o.status] || o.status,

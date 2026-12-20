@@ -35,8 +35,12 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   const isScanOrder = cart.items?.some(item => item.isScanOrder);
   const [walkInName, setWalkInName] = useState('');
   const [walkInMobile, setWalkInMobile] = useState('');
-  const [dineInName, setDineInName] = useState('');
-  const [dineInMobile, setDineInMobile] = useState('');
+  // Counter "Repeat order": the customer's name and mobile come along once, so staff don't retype them.
+  const prefill = React.useMemo(() => {
+    try { const v = JSON.parse(sessionStorage.getItem('ae_counter_prefill') || 'null'); sessionStorage.removeItem('ae_counter_prefill'); return v || {}; } catch (e) { return {}; }
+  }, []);
+  const [dineInName, setDineInName] = useState(prefill.name || '');
+  const [dineInMobile, setDineInMobile] = useState(prefill.mobile || '');
 
   const { items, freeDelivery, freeDeliveryThreshold, deliveryCharge, showProgressBar, enableGST, gstRate, taxLabel, showGSTBreakdownCart, showGSTBreakdownCheckout, gstNumber, enableDineIn, dineInLabel } = cart;
   const [orderType, setOrderType] = useState(serviceDefaultOrderType || (cart?.enableDineIn ? 'dine_in' : 'delivery')); // 'dine_in' or 'delivery'

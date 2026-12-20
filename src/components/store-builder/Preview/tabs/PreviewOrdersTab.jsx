@@ -13,9 +13,10 @@ const RETURN_STATUS_LABELS = {
   refunded: 'Refunded',
 };
 
-const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, customerToken, storeType = 'product', ordersTabName = '' }) => {
+const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, customerToken, storeType = 'product', ordersTabName = '', staffMode = null }) => {
   const isService = storeType === 'service';
   const [filter, setFilter] = useState('all');
+  const [staffSearch, setStaffSearch] = useState('');
   const [showReturnModal, setShowReturnModal] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [returnReason, setReturnReason] = useState('');
@@ -103,9 +104,15 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
     return isReturnEnabled && order.status === 'delivered' && isWithinReturnWindow(order.deliveredAt);
   };
 
-  const filteredOrders = filter === 'all'
+  const q = String(staffSearch || '').trim().toLowerCase();
+  const matchesSearch = function(o) {
+    if (!staffMode || !q) return true;
+    const hay = [o.customerName, o.customerPhone, o.dine_in_customer_name, o.dine_in_customer_mobile, o.recipientName, o.recipientMobile].join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  };
+  const filteredOrders = (filter === 'all'
     ? orders
-    : orders.filter(function(order) { return order.status === filter; });
+    : orders.filter(function(order) { return order.status === filter; })).filter(matchesSearch);
 
   const handleReturnClick = function(order) {
     setSelectedOrder(order);
@@ -118,12 +125,20 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
   // Items the store removed or changed are skipped and named, no popup.
   const [repeatNote, setRepeatNote] = useState('');
   const [repeatAdded, setRepeatAdded] = useState(0);
-  const repeatLabel = isService ? 'Book again' : 'Buy again';
+  const repeatLabel = staffMode ? (isService ? 'Repeat booking' : 'Repeat order') : (isService ? 'Book again' : 'Buy again');
   const categoriesOf = function() { return data && data.categories ? data.categories : []; };
   const handleReorder = function(order) {
     if (!addToCart) return;
     const r = resolveRepeat(order.items || [], categoriesOf());
     const added = addRepeats(r.ok, addToCart, isService);
+    if (staffMode && added > 0) {
+      // Counter: carry the customer's name and mobile to the order form (used once, then forgotten).
+      try {
+        const nm = order.dine_in_customer_name || order.customerName || order.recipientName || '';
+        const mb = String(order.dine_in_customer_mobile || order.customerPhone || order.recipientMobile || '').replace(/\D/g, '').slice(-10);
+        sessionStorage.setItem('ae_counter_prefill', JSON.stringify({ name: nm === 'Walk-in customer' ? '' : nm, mobile: mb }));
+      } catch (e) { /* storage blocked */ }
+    }
     setRepeatNote(skippedText(r.skipped, added));
     setRepeatAdded(added);
     // If something was skipped, stay here so the customer reads which item and why, then goes to the cart.
@@ -136,7 +151,7 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
     if (NOT_REPEATABLE.indexOf(o.status) !== -1) return;
     (o.items || []).forEach(function(it) { repeatPool.push(it); });
   });
-  const strip = resolveRepeat(repeatPool, categoriesOf()).ok.slice(0, 8);
+  const strip = staffMode ? [] : resolveRepeat(repeatPool, categoriesOf()).ok.slice(0, 8);
   const [justAdded, setJustAdded] = useState('');
   const addOne = function(r) {
     if (!addToCart) return;
@@ -285,7 +300,38 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
       </p>
 
       {/* Delivered items the customer can review now */}
-      {!isService && <RateYourPurchases customerToken={customerToken} />}
+      {!isService && !staffMode && <RateYourPurchases customerToken={customerToken} />}
+
+      {/* Staff login: what this staff member has taken, and a search to find a customer fast */}
+      {staffMode && (() => {
+        const dayOf = (iso) => { try { return new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); } catch (e) { return ''; } };
+        const today = dayOf(new Date().toISOString());
+        const month = today.slice(0, 7);
+        const counted = orders.filter(function(o) { return NOT_REPEATABLE.indexOf(o.status) === -1; });
+        const sum = (list) => list.reduce(function(a, o) { return a + (Number(o.total) || 0); }, 0);
+        const td = counted.filter(function(o) { return dayOf(o.createdAt) === today; });
+        const mo = counted.filter(function(o) { return dayOf(o.createdAt).slice(0, 7) === month; });
+        const noun = isService ? 'bookings' : 'orders';
+        const money = function(n) { return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 0 }); };
+        return (
+          <div className="mb-4" data-testid="staff-summary">
+            <div className="grid grid-cols-2 gap-2 mb-3">
+              <div className="rounded-xl border-2 p-3" style={{ borderColor: getSecondaryColor() }}>
+                <p className="text-xs" style={{ color: getFontBodyColor() }}>Today</p>
+                <p className="text-lg font-bold" data-testid="sum-today" style={{ color: getPrimaryColor() }}>{money(sum(td))}</p>
+                <p className="text-xs" style={{ color: getFontBodyColor() }}>{td.length} {noun}</p>
+              </div>
+              <div className="rounded-xl border-2 p-3" style={{ borderColor: getSecondaryColor() }}>
+                <p className="text-xs" style={{ color: getFontBodyColor() }}>This month</p>
+                <p className="text-lg font-bold" data-testid="sum-month" style={{ color: getPrimaryColor() }}>{money(sum(mo))}</p>
+                <p className="text-xs" style={{ color: getFontBodyColor() }}>{mo.length} {noun}</p>
+              </div>
+            </div>
+            <input value={staffSearch} onChange={function(e) { setStaffSearch(e.target.value); }} placeholder="Find a customer by name or mobile"
+              data-testid="staff-search" className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        );
+      })()}
 
       {/* Buy again / Book again: one tap for things this customer already got here */}
       {strip.length > 0 && (
@@ -355,6 +401,12 @@ const PreviewOrdersTab = ({ data, cancelOrder, addToCart, onGoToCart, storeId, c
 
             return (
               <div key={order.id} className="rounded-lg border p-4" style={{ backgroundColor: getBackgroundColor() }}>
+                {staffMode && (
+                  <p className="text-sm font-semibold mb-2" data-testid="staff-order-customer" style={{ color: getFontHeaderColor() }}>
+                    {(order.dine_in_customer_name || order.customerName || order.recipientName || 'Customer')}
+                    {(order.dine_in_customer_mobile || order.customerPhone || order.recipientMobile) ? ' · ' + (order.dine_in_customer_mobile || order.customerPhone || order.recipientMobile) : ''}
+                  </p>
+                )}
                 {/* Order Header */}
                 <div className="flex justify-between items-start mb-2">
                   <div>
