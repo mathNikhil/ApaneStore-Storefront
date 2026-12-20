@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { RentalInfoBox, RentalBill, payToday, money as rentMoney } from '../../../../rental/RentalCartSection';
-import { setCheckoutOpen } from '../../../../utils/visitorTracker';
+import { setCheckoutOpen, trackEvent } from '../../../../utils/visitorTracker';
 
 // ✅ New brand color system (see design discussion): brand.colors.font
 // replaced by fontHeader (used on heading tags h1-h4) and fontBody (used
@@ -45,6 +45,9 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   const [pincodeChecked, setPincodeChecked] = useState(false);
 
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  // Visitor analytics (service stores): the customer has chosen every time slot they need.
+  const allSlotsChosen = isService && items.length > 0 && items.every(i => (i.selectedSlots || []).length >= (Number(i.quantity) || 1));
+  useEffect(() => { if (allSlotsChosen) trackEvent('slot'); }, [allSlotsChosen]);
 
   // ── Coupon / Promo state ──────────────────────────────────────────────────
   const storeId = data?.profile?.storeId || data?.storeId;

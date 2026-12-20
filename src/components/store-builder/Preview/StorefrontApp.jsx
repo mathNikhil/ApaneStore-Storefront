@@ -56,7 +56,7 @@ const StorefrontApp = ({
   };
   const [rentLines, setRentLines] = useState(() => { try { const raw = JSON.parse(localStorage.getItem(rentKey) || '[]'); let acc = []; raw.forEach(l => { acc = mergeRent(acc, l).list; }); return acc; } catch (_) { return []; } });
   useEffect(() => { try { localStorage.setItem(rentKey, JSON.stringify(rentLines)); } catch (_) { /* private mode */ } }, [rentLines, rentKey]);
-  const rentCart = { lines: rentLines, add: (l) => { const r = mergeRent(rentLines, l); setRentLines(r.list); return r.merged ? 'merged' : 'added'; }, remove: (id) => setRentLines(p => p.filter(x => x.id !== id)) };
+  const rentCart = { lines: rentLines, add: (l) => { try { trackEvent('rent_add', l && l.productId); } catch (e) { /* never block */ } const r = mergeRent(rentLines, l); setRentLines(r.list); return r.merged ? 'merged' : 'added'; }, remove: (id) => setRentLines(p => p.filter(x => x.id !== id)) };
   const [rentQuotes, setRentQuotes] = useState({});
   const [rentAgree, setRentAgree] = useState(false);
   const [ordersView, setOrdersView] = useState('buy');
@@ -595,6 +595,7 @@ const StorefrontApp = ({
     const linkTo = typeof orderUuid === 'string' ? orderUuid : null;
     if (!customerToken) { setCheckoutNeedsAuth(true); return; }
     if (!rentCanProceed()) return;
+    try { trackEvent('rent_send'); } catch (e) { /* never block */ }
     setRentBusy(true); setRentMsg('');
     const done = [];
     for (const l of [...rentLines]) {
