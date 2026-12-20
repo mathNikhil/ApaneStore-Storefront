@@ -9,7 +9,7 @@ import { setCheckoutOpen, trackEvent } from '../../../../utils/visitorTracker';
 // used to double as muted text color; that job moved entirely to fontBody.
 // Secondary is now purely a UI-state color (e.g. the free-delivery
 // progress bar's track, quantity-stepper borders).
-const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null }) => {
+const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null }) => {
   const isService = storeType === 'service';
   // Service stores always default to 'delivery' — the toggle lets the customer
   // switch to in-store (dine_in). Product stores use enableDineIn from cart config.
@@ -896,6 +896,28 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                       <span className="material-symbols-outlined text-sm">close</span>
                     </button>
                   </div>
+
+                  {/* Service stores: switch to another staff member listed for this same service (a fresh line; time slots are picked again) */}
+                  {isService && onSwitchStaff && item.staffName && item.staffName !== 'All Staff' && (() => {
+                    const prod = (data.products || []).find(pp => String(pp.id) === String(item.productId));
+                    const vr = prod && (prod.variations || []).find(v => v.id === item.variationId);
+                    const others = vr ? (vr.sizes || []).filter(sz => sz.id !== item.sizeId && sz.size && isNaN(parseInt(sz.size)) && sz.size !== 'All Staff') : [];
+                    if (!others.length) return null;
+                    return (
+                      <div className="mt-3" data-testid="switch-staff">
+                        <p className="text-xs mb-1" style={{ color: brand.colors.fontBody }}>Want someone else for this service?</p>
+                        <div className="flex flex-wrap gap-2">
+                          {others.map(sz => (
+                            <button key={sz.id} type="button" data-testid="switch-staff-btn" onClick={() => onSwitchStaff(item, sz.id)}
+                              className="px-3 py-1 text-xs font-semibold rounded-full border-2 bg-transparent"
+                              style={{ borderColor: brand.colors.secondary || '#d1d5db', color: brand.colors.fontHeader }}>
+                              {sz.size} · ₹{parseFloat(sz.price) || 0}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Slot picker — service stores only */}
                   {isService && (

@@ -489,6 +489,12 @@ const StorefrontApp = ({
             updateItemPrice={updateItemPrice}
             updateItemStaff={updateItemStaff}
             removeFromCart={removeFromCart}
+            onSwitchStaff={(item, sizeId) => {
+              const prod = (storeData.products || []).find(pp => String(pp.id) === String(item.productId));
+              if (!prod) return;
+              removeFromCart(item.id);
+              addToCart(prod, item.variationId, sizeId, { quantity: item.quantity || 1 });
+            }}
             placeOrder={placeOrder}
             onGoToProfile={() => setActiveTab('profile')}
             isAuthenticated={!!customer}
