@@ -44,7 +44,7 @@ export function resolveRepeat(items, categories) {
       sizeId: it.sizeId,
       quantity: Math.max(1, Math.min(99, parseInt(it.quantity, 10) || 1)),
       preferredStaff: staffOf(it),
-      name,
+      name: (it.productName || it.name) || product.name || name,
     });
   }
   return { ok, skipped };

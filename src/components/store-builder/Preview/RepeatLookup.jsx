@@ -10,32 +10,65 @@ const RepeatLookup = ({ storeId, staffToken, categories, addToCart, isService, c
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [found, setFound] = useState(null); // { name, rows, skipped }
+  const [people, setPeople] = useState(null); // name-search matches to pick from
   const [note, setNote] = useState('');
   const [done, setDone] = useState({}); // rows already put in the cart, so "add all" never doubles them
   const rk = (r) => r.product.id + '|' + r.variationId + '|' + r.sizeId;
   const primary = colors.primary || '#006d2f';
   const noun = isService ? 'Book again' : 'Buy again';
 
+  const digits = mobile.replace(/\D/g, '');
+  const isNumber = digits.length >= 10 && !/[A-Za-z]/.test(mobile);
+  const canFind = isNumber || (mobile.trim().length >= 2 && /[A-Za-z]/.test(mobile));
+
+  const call = async (qs) => {
+    const r = await fetch(`${API_BASE_URL}/api/store/${storeId}/staff-orders/customer-history?${qs}`, { headers: { Authorization: `Bearer ${staffToken}` } });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { setErr('Your staff session ended. Sign in again at /staff.'); return null; }
+    if (!r.ok || !d.success) { setErr(d.error || 'Could not look up this customer'); return null; }
+    return d.data || {};
+  };
+  const showHistory = (data) => {
+    const rows = (data && data.items) || [];
+    const res = resolveRepeat(rows, categories);
+    setFound({ name: data && data.name, rows: res.ok, skipped: res.skipped, empty: rows.length === 0 });
+  };
+  const pick = async (c) => {
+    setErr(''); setNote(''); setDone({}); setBusy(true);
+    try {
+      const data = await call(`name=${encodeURIComponent(c.name)}&tail=${encodeURIComponent(c.tail || '')}`);
+      if (data) { setPeople(null); showHistory({ ...data, name: c.name }); }
+    } catch (x) { setErr('Network error. Try again.'); } finally { setBusy(false); }
+  };
   const look = async (e) => {
     if (e) e.preventDefault();
-    setErr(''); setNote(''); setFound(null); setDone({});
+    setErr(''); setNote(''); setFound(null); setPeople(null); setDone({});
     setBusy(true);
     try {
-      const r = await fetch(`${API_BASE_URL}/api/store/${storeId}/staff-orders/customer-history?mobile=${encodeURIComponent(mobile.trim())}`, {
-        headers: { Authorization: `Bearer ${staffToken}` },
-      });
-      const d = await r.json().catch(() => ({}));
-      if (r.status === 401) { setErr('Your staff session ended. Sign in again at /staff.'); return; }
-      if (!r.ok || !d.success) { setErr(d.error || 'Could not look up this customer'); return; }
-      const rows = (d.data && d.data.items) || [];
-      const res = resolveRepeat(rows, categories);
-      setFound({ name: d.data && d.data.name, rows: res.ok, skipped: res.skipped, empty: rows.length === 0 });
+      if (isNumber) {
+        const data = await call(`mobile=${encodeURIComponent(mobile.trim())}`);
+        if (data) showHistory(data);
+      } else {
+        const data = await call(`q=${encodeURIComponent(mobile.trim())}`);
+        if (!data) return;
+        const list = data.customers || [];
+        if (list.length === 1) { setBusy(false); await pick(list[0]); return; }
+        setPeople(list);
+      }
     } catch (x) { setErr('Network error. Try again.'); }
     finally { setBusy(false); }
   };
 
-  const addOne = (r) => { addRepeats([r], addToCart, isService); setDone((d) => ({ ...d, [rk(r)]: true })); setNote(`${r.name} added to the cart.`); };
+  // The cart's Customer box picks this up, so staff don't type the name again.
+  const rememberCustomer = () => {
+    try {
+      const m = isNumber ? digits.slice(-10) : '';
+      if ((found && found.name) || m) sessionStorage.setItem('ae_counter_prefill', JSON.stringify({ name: (found && found.name) || '', mobile: m }));
+    } catch (x) { /* ignore */ }
+  };
+  const addOne = (r) => { rememberCustomer(); addRepeats([r], addToCart, isService); setDone((d) => ({ ...d, [rk(r)]: true })); setNote(`${r.name} added to the cart.`); };
   const addAll = () => {
+    rememberCustomer();
     const todo = found.rows.filter((r) => !done[rk(r)]);
     const n = addRepeats(todo, addToCart, isService);
     setDone((d) => { const x = { ...d }; todo.forEach((r) => { x[rk(r)] = true; }); return x; });
@@ -48,15 +81,27 @@ const RepeatLookup = ({ storeId, staffToken, categories, addToCart, isService, c
       <div className="rounded-xl border-2 p-3" style={{ borderColor: primary + '55', background: '#fff' }}>
         <p className="text-sm font-semibold mb-2" style={{ color: '#191C1E' }}>Returning customer? Find what they got before</p>
         <form onSubmit={look} className="flex gap-2">
-          <input value={mobile} onChange={(e) => setMobile(e.target.value.replace(/[^\d+ ]/g, ''))} inputMode="numeric" placeholder="Customer mobile number" aria-label="Customer mobile number"
+          <input value={mobile} onChange={(e) => setMobile(e.target.value.replace(/[^A-Za-z0-9+ .'-]/g, ''))} placeholder="Customer name or mobile number" aria-label="Customer name or mobile number"
             data-testid="repeat-mobile" className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm" />
-          <button disabled={busy || mobile.replace(/\D/g, '').length < 10} data-testid="repeat-find" className="px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={{ background: primary }}>{busy ? 'Finding…' : 'Find'}</button>
+          <button disabled={busy || !canFind} data-testid="repeat-find" className="px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={{ background: primary }}>{busy ? 'Finding…' : 'Find'}</button>
         </form>
         {err && <p className="text-sm text-red-600 mt-2" data-testid="repeat-error">{err}</p>}
-        {found && found.empty && <p className="text-sm mt-2" data-testid="repeat-none" style={{ color: '#556067' }}>No earlier orders found for this number{`.`}</p>}
+        {people && people.length === 0 && <p className="text-sm mt-2" data-testid="repeat-none" style={{ color: '#556067' }}>No customer with that name yet. Orders placed before names were required have none.</p>}
+        {people && people.length > 1 && (
+          <div className="mt-3 space-y-2" data-testid="repeat-people">
+            <p className="text-xs" style={{ color: '#556067' }}>Which one?</p>
+            {people.map((c) => (
+              <button key={c.name + '|' + c.tail} type="button" onClick={() => pick(c)} data-testid="repeat-person" className="w-full flex items-center justify-between gap-2 border rounded-lg px-3 py-2 text-left bg-transparent">
+                <span className="text-sm font-medium truncate">{c.name}</span>
+                <span className="text-xs flex-shrink-0" style={{ color: '#556067' }}>{c.tail ? `mobile ends ${c.tail}` : 'no mobile'} · {c.orders} order{c.orders === 1 ? '' : 's'}{c.lastOn ? ` · last ${new Date(c.lastOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}` : ''}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {found && found.empty && <p className="text-sm mt-2" data-testid="repeat-none" style={{ color: '#556067' }}>No earlier orders found for this customer.</p>}
         {found && !found.empty && (
           <div className="mt-3" data-testid="repeat-results">
-            <p className="text-xs mb-2" style={{ color: '#556067' }}>{found.name ? `${found.name}. ` : ''}Customer name and mobile still go in the order form below.</p>
+            <p className="text-xs mb-2" style={{ color: '#556067' }}>{found.name ? `${found.name}. Name is filled in on the cart for you.` : 'No name saved on these orders. Type it in the Customer box on the cart.'}</p>
             <div className="space-y-2">
               {found.rows.map((r) => (
                 <div key={rk(r)} className="flex items-center justify-between gap-2 border rounded-lg px-3 py-2" data-testid="repeat-row">
