@@ -9,7 +9,7 @@ import { setCheckoutOpen, trackEvent } from '../../../../utils/visitorTracker';
 // used to double as muted text color; that job moved entirely to fontBody.
 // Secondary is now purely a UI-state color (e.g. the free-delivery
 // progress bar's track, quantity-stepper borders).
-const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null }) => {
+const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null, counterMode = false }) => {
   const isService = storeType === 'service';
   // Service stores always default to 'delivery' — the toggle lets the customer
   // switch to in-store (dine_in). Product stores use enableDineIn from cart config.
@@ -303,6 +303,26 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     setCouponError('');
   };
 
+  const [counterErr, setCounterErr] = useState('');
+  // Counter (staff) orders: the customer's name (required) and mobile (optional) are typed here,
+  // so the order can be found later by name. No delivery address is needed at the counter.
+  const counterAddress = counterMode
+    ? { ...(currentAddress || {}), recipientName: dineInName.trim(), recipientMobile: dineInMobile.trim() }
+    : currentAddress;
+
+  const counterBox = (counterMode && orderType !== 'dine_in') ? (
+          <div className="rounded-lg border p-4 mb-4 space-y-3" data-testid="counter-customer" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
+            <p className="text-xs font-semibold" style={{ color: brand.colors.fontHeader }}>Customer</p>
+            <input type="text" data-testid="counter-name" value={dineInName} onChange={e => { setDineInName(e.target.value); setCounterErr(''); }}
+              placeholder="Customer name (required)" className="w-full border rounded-lg px-3 py-2 text-sm outline-none"
+              style={{ borderColor: dineInName.trim() ? brand.colors.primary : '#d1d5db', color: brand.colors.fontBody }} />
+            <input type="tel" data-testid="counter-mobile" value={dineInMobile} onChange={e => setDineInMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              placeholder="Mobile (optional)" className="w-full border rounded-lg px-3 py-2 text-sm outline-none"
+              style={{ borderColor: '#d1d5db', color: brand.colors.fontBody }} />
+            {counterErr && <p className="text-xs font-semibold" data-testid="counter-err" style={{ color: '#ba1a1a' }}>{counterErr}</p>}
+          </div>
+  ) : null;
+
   const handleCheckout = () => {
     if (items.length === 0) {
       alert('Your cart is empty');
@@ -317,7 +337,11 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       alert(isService ? 'Please select a branch for your in-store visit' : 'Please select a location for dine-in');
       return;
     }
-    if (orderType !== 'dine_in' && !currentAddress) {
+    if (counterMode && orderType !== 'dine_in' && !dineInName.trim()) {
+      setCounterErr('Type the customer name first, so this order can be found later.');
+      return;
+    }
+    if (orderType !== 'dine_in' && !currentAddress && !counterMode) {
       alert('Please add a delivery address from the Profile tab before checking out');
       return;
     }
@@ -378,13 +402,18 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
   const handlePlaceOrder = async () => {
     if (placingOrder) return;
+    if (counterMode && orderType !== 'dine_in' && !dineInName.trim()) {
+      setCounterErr('Type the customer name first, so this order can be found later.');
+      return;
+    }
+    setCounterErr('');
     if (rental && rental.precheck) {
       setPlacingOrder(true);
       const problem = await rental.precheck();
       setPlacingOrder(false);
       if (problem) { alert(problem); setShowCheckout(false); return; }
     }
-    if (orderType !== 'dine_in' && !currentAddress) {
+    if (orderType !== 'dine_in' && !currentAddress && !counterMode) {
       alert('Please select a delivery address');
       return;
     }
@@ -407,7 +436,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         customerName: currentAddress?.recipientName,
         customerPhone: currentAddress?.recipientMobile,
         items: cart,
-        deliveryAddress: orderType === 'dine_in' ? {} : currentAddress,
+        deliveryAddress: orderType === 'dine_in' ? {} : counterAddress,
         subtotal: subtotal,
         deliveryCharge: orderType === 'dine_in' ? 0 : (deliveryZoneInfo?.deliveryCost ?? deliveryCharge),
         taxAmount: gst,
@@ -453,7 +482,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
     const isPartialCOD = selectedPayment === 'cod' && partialPaymentEnabled && upiIdConfirmed;
     const result = await placeOrder({
-      address: orderType === 'dine_in' ? {} : currentAddress,
+      address: orderType === 'dine_in' ? {} : counterAddress,
       paymentMethodId: selectedPayment,
       paymentMethodLabel: isPartialCOD ? `COD + ${partialPaymentPercent}% Advance UPI` : methodLabel,
       partialPayment: isPartialCOD ? { advanceAmount, balanceAmount, percent: partialPaymentPercent, customerUpiId } : null,
@@ -620,7 +649,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         )}
 
         {/* Delivery Address — hidden for dine_in / inshop service */}
-        {orderType !== 'dine_in' && !isScanOrder && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
+        {orderType !== 'dine_in' && !isScanOrder && !counterMode && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
           <h3 className="font-semibold text-sm mb-2" style={{ color: brand.colors.fontHeader, fontFamily: brand.fonts?.body || 'Inter' }}>Deliver To</h3>
           {currentAddress ? (
             <p className="text-sm" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
@@ -778,6 +807,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
             </div>
           )}
         </div>
+
+        {counterBox}
 
         <button
           onClick={handlePlaceOrder}
@@ -1049,7 +1080,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
           )}
 
           {/* Delivery Address - From the shared address book (Step 5 config) */}
-          {orderType !== 'dine_in' && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
+          {counterBox}
+          {orderType !== 'dine_in' && !counterMode && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
             <div className="flex items-center justify-between mb-2">
               <p className="text-sm font-semibold" style={{ color: brand.colors.fontHeader, fontFamily: brand.fonts?.body || 'Inter' }}>
                 Deliver to {currentAddress?.label || 'Address'}
