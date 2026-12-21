@@ -1127,7 +1127,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
             ) : (
               onAddAddress
                 ? <div data-testid="cart-add-address"><p className="text-sm font-semibold mb-2" style={{ color: brand.colors.fontHeader }}>Where should we deliver?</p>
-                    <CartAddressForm brand={brand} fields={data && data.address && data.address.fields} profile={profile} onSave={saveAddr} /></div>
+                    <CartAddressForm brand={brand} address={data && data.address} profile={profile} onSave={saveAddr} /></div>
                 : <p className="text-sm text-[#ba1a1a]">No delivery address saved yet. Add one from the Profile tab.</p>
             )}
 
@@ -1164,7 +1164,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
             {(!currentAddress || addresses.length === 0) ? null : (
               showAddrForm && onAddAddress ? (
-                <div className="mt-3 pt-3 border-t border-[#e0e3e6]"><CartAddressForm brand={brand} fields={data && data.address && data.address.fields} profile={profile} onSave={saveAddr} onCancel={() => setShowAddrForm(false)} /></div>
+                <div className="mt-3 pt-3 border-t border-[#e0e3e6]"><CartAddressForm brand={brand} address={data && data.address} profile={profile} onSave={saveAddr} onCancel={() => setShowAddrForm(false)} /></div>
               ) : (
                 <button
                   onClick={() => { if (onAddAddress && addresses.length < maxAddr) setShowAddrForm(true); else onGoToProfile(); }}

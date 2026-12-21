@@ -2,37 +2,8 @@ import React, { useState } from 'react';
 import ProfilePageView from './ProfilePageView';
 import ProfileSideNav from './ProfileSideNav';
 import { availablePages, profilePagePath } from '../../../../utils/profilePages';
+import AddressFields, { validateAddress } from './AddressFields';
 
-const INDIAN_STATES = ['Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh','Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram','Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana','Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Delhi','Jammu and Kashmir','Ladakh','Puducherry','Chandigarh','Andaman and Nicobar Islands','Dadra and Nagar Haveli and Daman and Diu','Lakshadweep'];
-
-const CITIES_BY_STATE = {
-  'Delhi': ['New Delhi','Delhi','Dwarka','Rohini','Pitam Pura','Janakpuri','Laxmi Nagar','Saket','Noida Extension'],
-  'Maharashtra': ['Mumbai','Pune','Nagpur','Nashik','Aurangabad','Solapur','Kolhapur','Amravati','Thane','Navi Mumbai'],
-  'Karnataka': ['Bengaluru','Mysuru','Hubli','Mangaluru','Belagavi','Kalaburagi','Davanagere','Ballari','Vijayapura'],
-  'Tamil Nadu': ['Chennai','Coimbatore','Madurai','Tiruchirappalli','Salem','Tirunelveli','Vellore','Erode','Thoothukudi'],
-  'Gujarat': ['Ahmedabad','Surat','Vadodara','Rajkot','Bhavnagar','Jamnagar','Junagadh','Gandhinagar','Anand'],
-  'Uttar Pradesh': ['Lucknow','Kanpur','Agra','Varanasi','Meerut','Allahabad','Ghaziabad','Bareilly','Aligarh','Noida'],
-  'Rajasthan': ['Jaipur','Jodhpur','Udaipur','Kota','Bikaner','Ajmer','Alwar','Bhilwara','Sikar'],
-  'West Bengal': ['Kolkata','Howrah','Durgapur','Asansol','Siliguri','Bardhaman','Malda','Baharampur'],
-  'Andhra Pradesh': ['Visakhapatnam','Vijayawada','Guntur','Nellore','Kurnool','Rajahmundry','Tirupati','Kakinada'],
-  'Telangana': ['Hyderabad','Warangal','Karimnagar','Nizamabad','Khammam','Secunderabad','Ramagundam'],
-  'Kerala': ['Thiruvananthapuram','Kochi','Kozhikode','Thrissur','Kannur','Kollam','Palakkad','Alappuzha'],
-  'Madhya Pradesh': ['Bhopal','Indore','Jabalpur','Gwalior','Ujjain','Sagar','Dewas','Satna'],
-  'Bihar': ['Patna','Gaya','Bhagalpur','Muzaffarpur','Purnia','Darbhanga','Bihar Sharif','Arrah'],
-  'Punjab': ['Ludhiana','Amritsar','Jalandhar','Patiala','Bathinda','Mohali','Hoshiarpur','Firozpur'],
-  'Haryana': ['Gurugram','Faridabad','Panipat','Ambala','Rohtak','Hisar','Karnal','Sonipat'],
-  'Odisha': ['Bhubaneswar','Cuttack','Rourkela','Brahmapur','Sambalpur','Puri','Balasore'],
-  'Jharkhand': ['Ranchi','Jamshedpur','Dhanbad','Bokaro','Deoghar','Hazaribagh','Giridih'],
-  'Chhattisgarh': ['Raipur','Bhilai','Bilaspur','Korba','Durg','Rajnandgaon','Jagdalpur'],
-  'Uttarakhand': ['Dehradun','Haridwar','Roorkee','Haldwani','Rudrapur','Kashipur','Rishikesh'],
-  'Himachal Pradesh': ['Shimla','Dharamsala','Solan','Mandi','Palampur','Baddi','Nahan'],
-  'Assam': ['Guwahati','Silchar','Dibrugarh','Jorhat','Nagaon','Tinsukia','Tezpur'],
-  'Goa': ['Panaji','Margao','Mapusa','Ponda','Bicholim','Sanquelim'],
-  'Puducherry': ['Puducherry','Karaikal','Mahe','Yanam'],
-  'Chandigarh': ['Chandigarh'],
-  'Jammu and Kashmir': ['Srinagar','Jammu','Anantnag','Baramulla','Sopore','Udhampur'],
-  'Ladakh': ['Leh','Kargil'],
-};
 
 // Minimal inline brand icons — avoids depending on Material Symbols, which
 // doesn't include social platform logos.
@@ -144,7 +115,7 @@ const PreviewProfileTab = ({
     isDefault: false,
   });
 
-  const labelOptions = ['Home', 'Office', 'Other'];
+  const [addrErr, setAddrErr] = useState('');
 
   const handleSaveProfile = async () => {
     if (!updateProfileInfo) return;
@@ -167,11 +138,14 @@ const PreviewProfileTab = ({
   };
 
   const handleAddAddress = () => {
+    setAddrErr('');
+    setIsInternational(false);
     if (addressBook.length >= maxAddresses) {
       alert(`Maximum ${maxAddresses} addresses allowed`);
       return;
     }
     setAddressForm({
+      country: 'India',
       label: 'Home',
       recipientName: '',
       recipientMobile: '',
@@ -189,7 +163,10 @@ const PreviewProfileTab = ({
   };
 
   const handleEditAddress = (addr) => {
+    setAddrErr('');
+    setIsInternational(!!addr.country && addr.country !== 'India');
     setAddressForm({
+      country: addr.country || 'India',
       label: addr.label || 'Home',
       recipientName: addr.recipientName || '',
       recipientMobile: addr.recipientMobile || '',
@@ -207,18 +184,9 @@ const PreviewProfileTab = ({
   };
 
   const handleSaveAddress = () => {
-    const requiredFields = [];
-    if (addressFields.recipientName && !addressForm.recipientName) requiredFields.push('Recipient Name');
-    if (addressFields.recipientMobile && !addressForm.recipientMobile) requiredFields.push('Recipient Mobile');
-    if (addressFields.addressLine1 && !addressForm.addressLine1) requiredFields.push('Address Line 1');
-    if (addressFields.city && !addressForm.city) requiredFields.push('City');
-    if (addressFields.state && !addressForm.state) requiredFields.push('State');
-    if (addressFields.pincode && !addressForm.pincode) requiredFields.push('Pincode');
-
-    if (requiredFields.length > 0) {
-      alert(`Please fill in: ${requiredFields.join(', ')}`);
-      return;
-    }
+    const msg = validateAddress(addressForm, addressFields, isInternational);
+    if (msg) { setAddrErr(msg); return; }
+    setAddrErr('');
 
     if (editingAddressId) {
       updateAddress(editingAddressId, addressForm);
@@ -483,268 +451,10 @@ const PreviewProfileTab = ({
             {editingAddressId ? 'Edit Address' : 'Add New Address'}
           </h3>
 
-          <div className="space-y-3">
-            {showAddressLabels && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  Address Label
-                </label>
-                <select
-                  value={addressForm.label}
-                  onChange={(e) => handleAddressChange('label', e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                  style={{ borderColor: brandColors.secondary }}
-                >
-                  {labelOptions.map((label) => (
-                    <option key={label} value={label}>{label}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {addressFields.recipientName && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  Recipient Name <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={addressForm.recipientName}
-                  onChange={(e) => handleAddressChange('recipientName', e.target.value)}
-                  placeholder="Enter recipient name"
-                  className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                  style={{ borderColor: brandColors.secondary }}
-                />
-              </div>
-            )}
-
-            {addressFields.recipientMobile && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  Recipient Mobile <span className="text-red-500">*</span>
-                </label>
-                <div className="flex gap-2">
-                  <select
-                    value={addressForm.recipientMobileCode || '+91'}
-                    onChange={(e) => handleAddressChange('recipientMobileCode', e.target.value)}
-                    className="px-2 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                    style={{ borderColor: brandColors.secondary, width: '80px', flexShrink: 0 }}
-                  >
-                    <option value="+91">🇮🇳 +91</option>
-                    <option value="+1">🇺🇸 +1</option>
-                    <option value="+44">🇬🇧 +44</option>
-                    <option value="+971">🇦🇪 +971</option>
-                    <option value="+65">🇸🇬 +65</option>
-                    <option value="+60">🇲🇾 +60</option>
-                    <option value="+61">🇦🇺 +61</option>
-                  </select>
-                  <input
-                    type="tel"
-                    value={addressForm.recipientMobile?.replace(/^\+\d+\s?/, '') || ''}
-                    onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
-                      const code = addressForm.recipientMobileCode || '+91';
-                      handleAddressChange('recipientMobile', `${code} ${digits}`);
-                      handleAddressChange('recipientMobileCode', code);
-                    }}
-                    placeholder="10-digit mobile"
-                    maxLength={10}
-                    className="flex-1 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                    style={{ borderColor: brandColors.secondary }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {addressFields.addressLine1 && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  Address Line 1 <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={addressForm.addressLine1}
-                  onChange={(e) => handleAddressChange('addressLine1', e.target.value)}
-                  placeholder="Enter address line 1"
-                  className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                  style={{ borderColor: brandColors.secondary }}
-                />
-              </div>
-            )}
-
-            {addressFields.addressLine2 && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  Address Line 2
-                </label>
-                <input
-                  type="text"
-                  value={addressForm.addressLine2}
-                  onChange={(e) => handleAddressChange('addressLine2', e.target.value)}
-                  placeholder="Enter address line 2 (optional)"
-                  className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                  style={{ borderColor: brandColors.secondary }}
-                />
-              </div>
-            )}
-
-            {/* Country with International toggle */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-medium" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  Country
-                </label>
-                <div className="flex gap-1">
-                <button
-                  type="button"
-                  onClick={() => { setIsInternational(false); handleAddressChange('country', 'India'); }}
-                  className="text-xs font-medium px-2 py-1 rounded-full transition-all"
-                  style={{ background: !isInternational ? brandColors.primary : '#f0f0f0', color: !isInternational ? '#fff' : '#556067' }}
-                >
-                  🇮🇳 India
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setIsInternational(true); handleAddressChange('country', ''); }}
-                  className="text-xs font-medium px-2 py-1 rounded-full transition-all"
-                  style={{ background: isInternational ? brandColors.primary : '#f0f0f0', color: isInternational ? '#fff' : '#556067' }}
-                >
-                  🌍 International
-                </button>
-              </div>
-              </div>
-              {isInternational ? (
-                <input
-                  type="text"
-                  value={addressForm.country || ''}
-                  onChange={(e) => handleAddressChange('country', e.target.value)}
-                  placeholder="Enter country"
-                  className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                  style={{ borderColor: brandColors.secondary }}
-                />
-              ) : (
-                <input
-                  type="text"
-                  value="India"
-                  disabled
-                  className="w-full px-3 py-2 border rounded-lg text-sm bg-gray-50 text-gray-500"
-                  style={{ borderColor: brandColors.secondary }}
-                />
-              )}
-            </div>
-
-            {addressFields.state && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  State <span className="text-red-500">*</span>
-                </label>
-                {isInternational ? (
-                  <input
-                    type="text"
-                    value={addressForm.state}
-                    onChange={(e) => handleAddressChange('state', e.target.value)}
-                    placeholder="Enter state / province"
-                    className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                    style={{ borderColor: brandColors.secondary }}
-                  />
-                ) : (
-                  <select
-                    value={addressForm.state}
-                    onChange={(e) => handleAddressChange('state', e.target.value)}
-                    className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10 bg-white"
-                    style={{ borderColor: brandColors.secondary }}
-                  >
-                    <option value="">Select state</option>
-                    {INDIAN_STATES.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                )}
-              </div>
-            )}
-
-            {addressFields.city && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  City <span className="text-red-500">*</span>
-                </label>
-                {isInternational ? (
-                  <input
-                    type="text"
-                    value={addressForm.city}
-                    onChange={(e) => handleAddressChange('city', e.target.value)}
-                    placeholder="Enter city"
-                    className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                    style={{ borderColor: brandColors.secondary }}
-                  />
-                ) : (
-                  <>
-                    <select
-                      value={addressForm.city}
-                      onChange={(e) => handleAddressChange('city', e.target.value)}
-                      className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10 bg-white"
-                      style={{ borderColor: brandColors.secondary }}
-                    >
-                      <option value="">Select city</option>
-                      {(CITIES_BY_STATE[addressForm.state] || []).map(c => <option key={c} value={c}>{c}</option>)}
-                      <option value="__other__">Other</option>
-                    </select>
-                    {(addressForm.city === '__other__' || (addressForm.city && !(CITIES_BY_STATE[addressForm.state] || []).includes(addressForm.city) && addressForm.city !== '')) && (
-                      <input
-                        type="text"
-                        value={addressForm.city === '__other__' ? '' : addressForm.city}
-                        onChange={(e) => handleAddressChange('city', e.target.value)}
-                        placeholder="Enter city name"
-                        className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10 mt-2"
-                        style={{ borderColor: brandColors.secondary }}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-            {addressFields.pincode && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                  Pincode <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={addressForm.pincode}
-                  onChange={(e) => handleAddressChange('pincode', e.target.value)}
-                  placeholder="Enter pincode"
-                  className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                  style={{ borderColor: brandColors.secondary }}
-                />
-              </div>
-            )}
-
-            {addressFields.landmark && (
-              <div>
-                <label className="block text-xs font-medium mb-1" style={{ color: brandColors.secondary }}>
-                  Landmark
-                </label>
-                <input
-                  type="text"
-                  value={addressForm.landmark}
-                  onChange={(e) => handleAddressChange('landmark', e.target.value)}
-                  placeholder="Enter landmark (optional)"
-                  className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-black/10"
-                  style={{ borderColor: brandColors.secondary }}
-                />
-              </div>
-            )}
-
-            {address?.allowDefaultAddress && (
-              <label className="flex items-center gap-2 text-sm" style={{ color: brandColors.fontBody, fontFamily: brandFonts?.body || 'Inter' }}>
-                <input
-                  type="checkbox"
-                  checked={addressForm.isDefault}
-                  onChange={(e) => handleAddressChange('isDefault', e.target.checked)}
-                />
-                Set as default address
-              </label>
-            )}
-          </div>
+          <AddressFields form={addressForm} onChange={handleAddressChange} fields={addressFields} showLabels={showAddressLabels}
+            allowDefault={!!address?.allowDefaultAddress} brandColors={brandColors} brandFonts={brandFonts}
+            international={isInternational} setInternational={setIsInternational} />
+          {addrErr && <p className="text-xs font-semibold mt-3" data-testid="addr-error" style={{ color: '#ba1a1a' }}>{addrErr}</p>}
 
           <div className="flex gap-2 mt-4">
             <button
