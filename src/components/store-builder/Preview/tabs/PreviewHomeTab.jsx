@@ -84,8 +84,10 @@ const PreviewHomeTab = ({
   // Fetch active coupons; re-fetch every 3 minutes so expired ones drop off
   useEffect(() => {
     if (!storeId) return;
+    // The server only lists coupons to logged-in customers, so don't ask (and fill the console with 401s) before login.
+    if (!customerToken) { setAllCoupons([]); return; }
     const fetchCoupons = () => {
-      fetch(`${API}/api/store/${storeId}/coupons/available`)
+      fetch(`${API}/api/store/${storeId}/coupons/available`, { headers: { Authorization: `Bearer ${customerToken}` } })
         .then(r => r.json())
         .then(d => { if (d.success) setAllCoupons(d.coupons || []); })
         .catch(() => {});
@@ -93,7 +95,7 @@ const PreviewHomeTab = ({
     fetchCoupons();
     const intervalId = setInterval(fetchCoupons, 3 * 60 * 1000); // every 3 min
     return () => clearInterval(intervalId);
-  }, [storeId]);
+  }, [storeId, customerToken]);
 
   // Returns coupons applicable to a product (by product id + its category name)
   // NOTE: scope_items for category-scoped coupons stores category NAMES (e.g. "Bottoms"),

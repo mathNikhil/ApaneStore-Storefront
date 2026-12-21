@@ -67,12 +67,16 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
   const fetchAvailableCoupons = useCallback(async () => {
     if (!storeId || !items?.length) return;
+    // Coupons are listed to logged-in customers only; without a login there is nothing to ask for.
+    let sessionToken = '';
+    try { sessionToken = (JSON.parse(localStorage.getItem(`customer_session_${storeId}`) || 'null') || {}).token || ''; } catch (e) { /* ignore */ }
+    if (!sessionToken) { setAvailableCoupons([]); return; }
     try {
       const productIds = [...new Set(items.map(i => i.productId || i.product_id).filter(Boolean))];
       const categoryIds = [...new Set(items.map(i => i.categoryId || i.category_id).filter(Boolean))];
       const res = await fetch(
         `${API}/api/store/${storeId}/coupons/available?order_value=${subtotal}&product_ids=${productIds.join(',')}&category_ids=${categoryIds.join(',')}`,
-        { headers: { 'Content-Type': 'application/json' } }
+        { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` } }
       );
       if (res.ok) {
         const d = await res.json();
