@@ -193,11 +193,15 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
   // Same address book the customer manages on the Profile tab (Step 5 config)
   const addresses = profile?.addresses || [];
-  const currentAddress =
+  // Counter (staff) orders use the address typed for THIS customer, never the hidden counter account's book.
+  const [counterAddr, setCounterAddr] = useState(null);
+  const [editCounterAddr, setEditCounterAddr] = useState(false);
+  const bookAddress =
     addresses.find(a => a.id === selectedAddressId) ||
     addresses.find(a => a.isDefault) ||
     addresses[0] ||
     null;
+  const currentAddress = counterMode ? counterAddr : bookAddress;
 
   // Payment methods enabled in Step 4
   const getPaymentMethods = () => {
@@ -320,9 +324,9 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   };
   const [counterErr, setCounterErr] = useState('');
   // Counter (staff) orders: the customer's name (required) and mobile (optional) are typed here,
-  // so the order can be found later by name. No delivery address is needed at the counter.
+  // so the order can be found later by name. In-store needs no address; Delivery asks for the customer's address.
   const counterAddress = counterMode
-    ? { ...(currentAddress || {}), recipientName: dineInName.trim(), recipientMobile: dineInMobile.trim() }
+    ? { ...(counterAddr || {}), recipientName: dineInName.trim(), recipientMobile: dineInMobile.trim() }
     : currentAddress;
 
   const counterBox = (counterMode && orderType !== 'dine_in') ? (
@@ -335,6 +339,25 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
               placeholder="Mobile (optional)" className="w-full border rounded-lg px-3 py-2 text-sm outline-none"
               style={{ borderColor: '#d1d5db', color: brand.colors.fontBody }} />
             {counterErr && <p className="text-xs font-semibold" data-testid="counter-err" style={{ color: '#ba1a1a' }}>{counterErr}</p>}
+            {orderType !== 'dine_in' && (
+              <div className="pt-3 border-t border-[#e0e3e6]" data-testid="counter-delivery">
+                <p className="text-xs font-semibold mb-2" style={{ color: brand.colors.fontHeader }}>{isService ? 'Where should we go?' : 'Delivery address'}</p>
+                {counterAddr && !editCounterAddr ? (
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-sm" data-testid="counter-address-shown" style={{ color: brand.colors.fontBody }}>
+                      {counterAddr.addressLine1}{counterAddr.addressLine2 && `, ${counterAddr.addressLine2}`}<br />
+                      {counterAddr.city}{counterAddr.state ? `, ${counterAddr.state}` : ''}{counterAddr.pincode ? ` - ${counterAddr.pincode}` : ''}
+                      {counterAddr.landmark && <><br />Landmark: {counterAddr.landmark}</>}
+                    </p>
+                    <button type="button" data-testid="counter-address-change" onClick={() => setEditCounterAddr(true)} className="text-sm font-medium flex-shrink-0" style={{ color: brand.colors.primary }}>Change</button>
+                  </div>
+                ) : (
+                  <CartAddressForm oneOff brand={brand} address={data && data.address} profile={null} initial={counterAddr}
+                    onSave={async (a) => { setCounterAddr(a); setEditCounterAddr(false); setCartMsg(''); return { success: true }; }}
+                    onCancel={counterAddr ? () => setEditCounterAddr(false) : null} />
+                )}
+              </div>
+            )}
           </div>
   ) : null;
 
@@ -355,6 +378,10 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     }
     if (counterMode && orderType !== 'dine_in' && !dineInName.trim()) {
       setCounterErr('Type the customer name first, so this order can be found later.');
+      return;
+    }
+    if (orderType !== 'dine_in' && !currentAddress && counterMode) {
+      say(isService ? 'Add the address where this customer wants the service, then continue.' : 'Add this customer\'s delivery address, then continue.');
       return;
     }
     if (orderType !== 'dine_in' && !currentAddress && !counterMode) {
@@ -430,8 +457,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       setPlacingOrder(false);
       if (problem) { say(problem); setShowCheckout(false); return; }
     }
-    if (orderType !== 'dine_in' && !currentAddress && !counterMode) {
-      say('Please select a delivery address');
+    if (orderType !== 'dine_in' && !currentAddress) {
+      say(counterMode ? 'Add this customer\'s delivery address first' : 'Please select a delivery address');
       return;
     }
     if (paymentMethods.length > 0 && !selectedPayment) {
@@ -450,8 +477,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       const orderId = 'ORD_' + Date.now();
       const cfOrderData = {
         customerId: null, // customer ID not available at this scope
-        customerName: currentAddress?.recipientName,
-        customerPhone: currentAddress?.recipientMobile,
+        customerName: counterAddress?.recipientName,
+        customerPhone: counterAddress?.recipientMobile,
         items: cart,
         deliveryAddress: orderType === 'dine_in' ? {} : counterAddress,
         subtotal: subtotal,
@@ -460,7 +487,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         totalAmount: total,
         orderType: orderType,
       };
-      const cfResult = await handleCashfreePayment(orderId, payNow, currentAddress?.recipientMobile, cfOrderData);
+      const cfResult = await handleCashfreePayment(orderId, payNow, counterAddress?.recipientMobile, cfOrderData);
       if (!cfResult.success) {
         say(cfResult.error || 'Payment failed. Please try again.');
         return;

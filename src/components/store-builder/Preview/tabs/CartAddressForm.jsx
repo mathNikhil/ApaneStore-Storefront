@@ -6,13 +6,17 @@ import AddressFields, { emptyAddress, validateAddress } from './AddressFields';
 // Step 5 address settings, and it saves to the same address book.
 const DEFAULT_FIELDS = { recipientName: true, recipientMobile: true, addressLine1: true, addressLine2: false, city: true, state: true, pincode: true, landmark: false };
 
-const CartAddressForm = ({ brand, address, profile, onSave, onCancel = null }) => {
-  const fields = (address && address.fields) || DEFAULT_FIELDS;
+// oneOff = the counter (staff) types a customer's address for THIS order only: no name/mobile here (the
+// Customer box has them), no label or default tick, and nothing is saved to the address book.
+const CartAddressForm = ({ brand, address, profile, onSave, onCancel = null, oneOff = false, initial = null }) => {
+  const baseFields = (address && address.fields) || DEFAULT_FIELDS;
+  const fields = oneOff ? { ...baseFields, recipientName: false, recipientMobile: false } : baseFields;
   const brandColors = (brand && brand.colors) || {};
   const brandFonts = (brand && brand.fonts) || {};
   const [international, setInternational] = useState(false);
   const [form, setForm] = useState(() => {
     const digits = ((profile && profile.phone) || '').replace(/\D/g, '').slice(-10);
+    if (initial) return { ...emptyAddress(), ...initial };
     return { ...emptyAddress(), isDefault: true, recipientName: (profile && profile.name) || '', recipientMobile: digits ? `+91 ${digits}` : '' };
   });
   const [err, setErr] = useState('');
@@ -32,13 +36,13 @@ const CartAddressForm = ({ brand, address, profile, onSave, onCancel = null }) =
 
   return (
     <div className="space-y-3" data-testid="cart-address-form">
-      <AddressFields form={form} onChange={change} fields={fields} showLabels={!address || address.showAddressLabels !== false}
-        allowDefault={!!(address && address.allowDefaultAddress)} brandColors={brandColors} brandFonts={brandFonts}
+      <AddressFields form={form} onChange={change} fields={fields} showLabels={!oneOff && (!address || address.showAddressLabels !== false)}
+        allowDefault={!oneOff && !!(address && address.allowDefaultAddress)} brandColors={brandColors} brandFonts={brandFonts}
         international={international} setInternational={setInternational} />
       {err && <p className="text-xs font-semibold" data-testid="addr-error" style={{ color: '#ba1a1a' }}>{err}</p>}
       <div className="flex gap-2">
         <button type="button" onClick={save} disabled={busy} data-testid="addr-save" className="flex-1 py-2 rounded-lg text-sm font-bold text-white disabled:opacity-60"
-          style={{ background: brandColors.button || brandColors.primary || '#006d2f' }}>{busy ? 'Saving…' : 'Save Address'}</button>
+          style={{ background: brandColors.button || brandColors.primary || '#006d2f' }}>{busy ? 'Saving…' : (oneOff ? 'Use this address' : 'Save Address')}</button>
         {onCancel && <button type="button" onClick={onCancel} className="flex-1 py-2 rounded-lg text-sm font-semibold border bg-transparent" style={{ borderColor: brandColors.secondary, color: brandColors.primary }}>Cancel</button>}
       </div>
     </div>
