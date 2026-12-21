@@ -470,12 +470,6 @@ const StorefrontApp = ({
           />
         ) : (
           <>
-          {(() => {
-            const sm = customerToken ? readStaffMarker(storeId) : null;
-            if (!sm || !sm.staffToken) return null;
-            return <RepeatLookup storeId={storeId} staffToken={sm.staffToken} categories={storeData.categories || []} addToCart={addToCart}
-              isService={(storeData.storeType || 'product') === 'service'} colors={storeData.brand?.colors || {}} />;
-          })()}
           <PreviewCartTab
             rental={rentalCtxValue && (rentLines.length || rentSent.length) ? {
               node: <RentalCartSection ctx={rentalCtxValue} brand={storeData.brand}
@@ -515,6 +509,12 @@ const StorefrontApp = ({
                 <button key={k} onClick={() => setOrdersView(k)} className="px-4 py-1.5 rounded-full text-sm font-semibold border-2 bg-transparent" data-testid={`orders-${k}`}
                   style={ordersView === k ? { borderColor: builderData?.brand?.colors?.primary || '#006d2f', color: builderData?.brand?.colors?.primary || '#006d2f' } : { borderColor: builderData?.brand?.colors?.secondary || '#d1d5db', color: builderData?.brand?.colors?.fontBody || '#556067' }}>{l}</button>))}
             </div>)}
+          {(() => {
+            const sm = customerToken ? readStaffMarker(storeId) : null;
+            if (!sm || !sm.staffToken || (rentalCtxValue && ordersView === 'rent')) return null;
+            return <RepeatLookup storeId={storeId} staffToken={sm.staffToken} categories={storeData.categories || []} addToCart={addToCart}
+              onGoToCart={() => setActiveTab('cart')} isService={(storeData.storeType || 'product') === 'service'} colors={storeData.brand?.colors || {}} />;
+          })()}
           {rentalCtxValue && ordersView === 'rent' ? <MyRentals ctx={rentalCtxValue} colors={builderData?.brand?.colors || {}} products={storeData?.products} store={storeData} /> : (
           <PreviewOrdersTab
             data={storeData}

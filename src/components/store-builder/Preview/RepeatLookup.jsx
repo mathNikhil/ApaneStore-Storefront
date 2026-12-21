@@ -5,7 +5,7 @@ import { resolveRepeat, addRepeats } from '../../../utils/repeatOrder';
 // Staff counter only: type a returning customer's mobile number, see what they got here before,
 // and put it in the cart in one tap. Shows item details only. The customer's name and mobile
 // still go in the order form below, like any counter order.
-const RepeatLookup = ({ storeId, staffToken, categories, addToCart, isService, colors = {} }) => {
+const RepeatLookup = ({ storeId, staffToken, categories, addToCart, isService, colors = {}, onGoToCart = null }) => {
   const [mobile, setMobile] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -70,7 +70,7 @@ const RepeatLookup = ({ storeId, staffToken, categories, addToCart, isService, c
             </div>
             {left > 1 && <button type="button" onClick={addAll} data-testid="repeat-all" className="mt-2 px-3 py-1.5 text-xs font-semibold rounded-lg text-white" style={{ background: primary }}>{noun}: add all {left}</button>}
             {found.skipped.length > 0 && <p className="text-xs mt-2" data-testid="repeat-skipped" style={{ color: '#9a3412' }}>Can't be repeated because the store changed or removed it: {found.skipped.join(', ')}.</p>}
-            {note && <p className="text-xs mt-2" data-testid="repeat-lookup-note" style={{ color: '#556067' }}>{note}</p>}
+            {note && <p className="text-xs mt-2" data-testid="repeat-lookup-note" style={{ color: '#556067' }}>{note}{onGoToCart && <> <button type="button" data-testid="repeat-lookup-gocart" onClick={onGoToCart} className="font-semibold underline bg-transparent border-0 p-0">Go to cart</button></>}</p>}
           </div>
         )}
       </div>
