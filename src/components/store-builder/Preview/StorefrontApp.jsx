@@ -483,6 +483,7 @@ const StorefrontApp = ({
             updateItemPrice={updateItemPrice}
             updateItemStaff={updateItemStaff}
             removeFromCart={removeFromCart}
+            onAddAddress={addAddress}
             counterMode={!!(customerToken && readStaffMarker(storeId) && readStaffMarker(storeId).staffToken)}
             onSwitchStaff={(item, sizeId) => {
               const prod = (storeData.products || []).find(pp => String(pp.id) === String(item.productId));

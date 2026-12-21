@@ -1,3 +1,4 @@
+import CartAddressForm from './CartAddressForm';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { RentalInfoBox, RentalBill, payToday, money as rentMoney } from '../../../../rental/RentalCartSection';
@@ -9,7 +10,7 @@ import { setCheckoutOpen, trackEvent } from '../../../../utils/visitorTracker';
 // used to double as muted text color; that job moved entirely to fontBody.
 // Secondary is now purely a UI-state color (e.g. the free-delivery
 // progress bar's track, quantity-stepper borders).
-const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null, counterMode = false }) => {
+const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null, counterMode = false, onAddAddress = null }) => {
   const isService = storeType === 'service';
   // Service stores always default to 'delivery' — the toggle lets the customer
   // switch to in-store (dine_in). Product stores use enableDineIn from cart config.
@@ -303,6 +304,20 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     setCouponError('');
   };
 
+  // Messages show right above the button instead of a browser popup.
+  const [cartMsg, setCartMsg] = useState('');
+  const msgRef = React.useRef(null);
+  const say = (m) => { setCartMsg(String(m || '')); setTimeout(() => { try { msgRef.current && msgRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignore */ } }, 60); };
+  const msgBox = cartMsg ? (
+    <div ref={msgRef} data-testid="cart-msg" role="alert" className="rounded-lg border px-3 py-2 mt-4 mb-3 text-sm font-semibold" style={{ borderColor: '#ba1a1a', color: '#ba1a1a', background: '#fff5f5' }}>{cartMsg}</div>
+  ) : null;
+  const [showAddrForm, setShowAddrForm] = useState(false);
+  const maxAddr = (data && data.address && data.address.maxAddresses) || 3;
+  const saveAddr = async (a) => {
+    const r = await onAddAddress(a);
+    if (r && r.success !== false) { setShowAddrForm(false); setCartMsg(''); }
+    return r;
+  };
   const [counterErr, setCounterErr] = useState('');
   // Counter (staff) orders: the customer's name (required) and mobile (optional) are typed here,
   // so the order can be found later by name. No delivery address is needed at the counter.
@@ -324,8 +339,9 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   ) : null;
 
   const handleCheckout = () => {
+    setCartMsg('');
     if (items.length === 0) {
-      alert('Your cart is empty');
+      say('Your cart is empty');
       return;
     }
     if (rental && rental.canProceed && !rental.canProceed()) return;
@@ -334,7 +350,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       return;
     }
     if (orderType === 'dine_in' && hasMultipleLocations && !selectedLocation) {
-      alert(isService ? 'Please select a branch for your in-store visit' : 'Please select a location for dine-in');
+      say(isService ? 'Please select a branch for your in-store visit' : 'Please select a location for dine-in');
       return;
     }
     if (counterMode && orderType !== 'dine_in' && !dineInName.trim()) {
@@ -342,11 +358,11 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       return;
     }
     if (orderType !== 'dine_in' && !currentAddress && !counterMode) {
-      alert('Please add a delivery address from the Profile tab before checking out');
+      say('Add your delivery address above, then continue.'); setShowAddrForm(true);
       return;
     }
     if (orderType !== 'dine_in' && currentAddress?.pincode && deliveryZones.length > 0 && deliveryZoneInfo && !deliveryZoneInfo.allowed) {
-      alert('Sorry, we don\'t deliver to your area. Please check our delivery zones.');
+      say('Sorry, we don\'t deliver to your area. Please check our delivery zones.');
       return;
     }
     setShowCheckout(true);
@@ -402,6 +418,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
   const handlePlaceOrder = async () => {
     if (placingOrder) return;
+    setCartMsg('');
     if (counterMode && orderType !== 'dine_in' && !dineInName.trim()) {
       setCounterErr('Type the customer name first, so this order can be found later.');
       return;
@@ -411,18 +428,18 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       setPlacingOrder(true);
       const problem = await rental.precheck();
       setPlacingOrder(false);
-      if (problem) { alert(problem); setShowCheckout(false); return; }
+      if (problem) { say(problem); setShowCheckout(false); return; }
     }
     if (orderType !== 'dine_in' && !currentAddress && !counterMode) {
-      alert('Please select a delivery address');
+      say('Please select a delivery address');
       return;
     }
     if (paymentMethods.length > 0 && !selectedPayment) {
-      alert('Please select a payment method');
+      say('Please select a payment method');
       return;
     }
     if (selectedPayment === 'upi' && !upiIdConfirmed) {
-      alert('Please enter your UPI ID and tap "Pay" first');
+      say('Please enter your UPI ID and tap "Pay" first');
       return;
     }
 
@@ -445,7 +462,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       };
       const cfResult = await handleCashfreePayment(orderId, payNow, currentAddress?.recipientMobile, cfOrderData);
       if (!cfResult.success) {
-        alert(cfResult.error || 'Payment failed. Please try again.');
+        say(cfResult.error || 'Payment failed. Please try again.');
         return;
       }
     }
@@ -468,14 +485,14 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
     // Validate walk-in customer name if this is a scan order
     if (isScanOrder && !walkInName.trim()) {
-      alert('Please enter the customer name');
+      say('Please enter the customer name');
       setPlacingOrder(false);
       return;
     }
 
     // Validate dine-in customer name
     if (orderType === 'dine_in' && !dineInName.trim()) {
-      alert('Please enter the customer name for dine-in order');
+      say('Please enter the customer name for dine-in order');
       setPlacingOrder(false);
       return;
     }
@@ -523,7 +540,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       setCouponError(result.error || 'This offer is no longer valid. Please try again without it.');
       setShowCheckout(false); // return to cart so customer can see the error
     } else {
-      alert(result.error || 'Failed to place your order. Please try again.');
+      say(result.error || 'Failed to place your order. Please try again.');
     }
   };
 
@@ -708,7 +725,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 <div className="w-full flex flex-col gap-2">
                   <label className="text-sm font-medium" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Enter your UPI ID</label>
                   <input type="text" value={customerUpiId} onChange={(e) => setCustomerUpiId(e.target.value)} placeholder="yourname@okhdfcbank" className="w-full px-3 py-2 rounded-lg border text-sm" />
-                  <button onClick={() => { if (!customerUpiId.trim()) { alert('Please enter your UPI ID'); return; } setUpiIdConfirmed(true); }} className="w-full py-2.5 rounded-lg font-semibold text-sm" style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}>
+                  <button onClick={() => { if (!customerUpiId.trim()) { say('Please enter your UPI ID'); return; } setUpiIdConfirmed(true); }} className="w-full py-2.5 rounded-lg font-semibold text-sm" style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}>
                     Pay ₹{advanceAmount.toFixed(2)} Advance
                   </button>
                 </div>
@@ -743,7 +760,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                   <button
                     onClick={() => {
                       if (!customerUpiId.trim()) {
-                        alert('Please enter your UPI ID');
+                        say('Please enter your UPI ID');
                         return;
                       }
                       setUpiIdConfirmed(true);
@@ -810,6 +827,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
         {counterBox}
 
+        {msgBox}
         <button
           onClick={handlePlaceOrder}
           disabled={paymentMethods.length === 0 || placingOrder || (selectedPayment === 'upi' && !upiIdConfirmed) || (selectedPayment === 'cod' && partialPaymentEnabled && !upiIdConfirmed) || (isService && items.some(i => (i.selectedSlots || []).length < i.quantity))}
@@ -1107,9 +1125,10 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 <br /><span className="text-xs">{currentAddress.recipientMobile}</span>
               </p>
             ) : (
-              <p className="text-sm text-[#ba1a1a]">
-                No delivery address saved yet. Add one from the Profile tab.
-              </p>
+              onAddAddress
+                ? <div data-testid="cart-add-address"><p className="text-sm font-semibold mb-2" style={{ color: brand.colors.fontHeader }}>Where should we deliver?</p>
+                    <CartAddressForm brand={brand} fields={data && data.address && data.address.fields} profile={profile} onSave={saveAddr} /></div>
+                : <p className="text-sm text-[#ba1a1a]">No delivery address saved yet. Add one from the Profile tab.</p>
             )}
 
             {showAddressSelector && (
@@ -1144,15 +1163,19 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
             )}
 
             {(!currentAddress || addresses.length === 0) ? null : (
-              <button
-                onClick={onGoToProfile}
-                className="w-full text-center py-2 mt-2 text-sm font-medium border-2 border-dashed rounded-lg"
-                style={{ borderColor: brand.colors.secondary, color: brand.colors.primary }}
-              >
-                + Add New Address
-              </button>
+              showAddrForm && onAddAddress ? (
+                <div className="mt-3 pt-3 border-t border-[#e0e3e6]"><CartAddressForm brand={brand} fields={data && data.address && data.address.fields} profile={profile} onSave={saveAddr} onCancel={() => setShowAddrForm(false)} /></div>
+              ) : (
+                <button
+                  onClick={() => { if (onAddAddress && addresses.length < maxAddr) setShowAddrForm(true); else onGoToProfile(); }}
+                  className="w-full text-center py-2 mt-2 text-sm font-medium border-2 border-dashed rounded-lg"
+                  style={{ borderColor: brand.colors.secondary, color: brand.colors.primary }}
+                >
+                  + Add New Address
+                </button>
+              )
             )}
-            {addresses.length === 0 && (
+            {addresses.length === 0 && !onAddAddress && (
               <button
                 onClick={onGoToProfile}
                 className="w-full text-center py-2 mt-2 text-sm font-medium border-2 border-dashed rounded-lg"
@@ -1392,6 +1415,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
           </div>
           {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}
 
+          {msgBox}
           <button
             onClick={handleCheckout}
             className="w-full mt-4 py-3 rounded-lg font-bold text-white transition-opacity hover:opacity-90"
