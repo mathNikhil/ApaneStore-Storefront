@@ -215,6 +215,11 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   };
 
   const paymentMethods = getPaymentMethods();
+  // If the store switched a method off (e.g. COD), never leave a hidden one selected
+  const paymentIdsKey = paymentMethods.map(m => m.id).join(',');
+  useEffect(() => {
+    if (paymentMethods.length && !paymentMethods.some(m => m.id === selectedPayment)) setSelectedPayment(paymentMethods[0].id);
+  }, [paymentIdsKey]);
   const partialPaymentEnabled = payment?.partialPaymentEnabled && payment?.upiId;
   const partialPaymentPercent = payment?.partialPaymentPercent || 10;
   const advanceAmount = partialPaymentEnabled ? parseFloat((payNow * partialPaymentPercent / 100).toFixed(2)) : 0;
