@@ -8,6 +8,7 @@ import { parseProfileSlug } from './utils/profilePages';
 import { setStockInfo } from './rental/stockInfo';
 import { rentalApi } from './rental/rentalApi';
 import { initClarity } from './utils/clarity';
+import { setFavicon, storeFaviconFrom } from './utils/favicon';
 import { initVisitorTracker } from './utils/visitorTracker';
 import ConsentBanner from './components/ConsentBanner';
 
@@ -51,6 +52,9 @@ function App() {
   const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [lookupKey, setLookupKey] = useState(null);
   const [staffLogin, setStaffLogin] = useState(false);
+
+  // Tab icon: the store's own favicon, else its logo, else the AapnaEstore icon.
+  useEffect(() => { if (store) setFavicon(storeFaviconFrom(store)); }, [store]);
   // Visitor analytics: start Clarity once the store is known (its own project if the owner connected one).
   useEffect(() => {
     if (!store || !store.id) return;
