@@ -185,6 +185,10 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     profile: {
       name: '',
       email: '',
+      // Collected only if the tenant turned on "Personal Details" in Step 5 — set from refreshProfile()
+      // once the customer logs in, and written back whenever they fill one in at checkout.
+      dateOfBirth: '',
+      dateOfAnniversary: '',
       // Shared address book — used by BOTH the Profile tab and the Cart/checkout tab.
       // ✅ Starts empty — real addresses are loaded via refreshProfile()
       // once the customer logs in, and saved to the backend from here on.
@@ -221,6 +225,10 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
         state: true,
         pincode: true,
         landmark: false,
+      },
+      personalDetails: {
+        enabled: false,
+        fields: { dateOfBirth: true, dateOfAnniversary: true },
       },
     },
     // Step 4: payment methods available at checkout
@@ -381,6 +389,14 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
           fields: {
             ...prev.address.fields,
             ...(builderData.addressFields || {}),
+          },
+          personalDetails: {
+            ...prev.address.personalDetails,
+            ...(builderData.personalDetails || {}),
+            fields: {
+              ...prev.address.personalDetails.fields,
+              ...((builderData.personalDetails || {}).fields || {}),
+            },
           },
         },
         // ============================================
@@ -670,13 +686,15 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     try {
       const result = await customerProfileAPI.getMe(storeId, customerToken);
       if (!result.success) return;
-      const { name, email, addresses } = result.data;
+      const { name, email, dateOfBirth, dateOfAnniversary, addresses } = result.data;
       setStoreData(prev => ({
         ...prev,
         profile: {
           ...prev.profile,
           name: name || '',
           email: email || '',
+          dateOfBirth: dateOfBirth || '',
+          dateOfAnniversary: dateOfAnniversary || '',
           addresses: (addresses || []).map(mapAddressFromBackend),
         },
       }));
@@ -685,14 +703,23 @@ export const usePreviewData = (builderData, storeId, customerToken) => {
     }
   };
 
-  const updateProfileInfo = async ({ name, email }) => {
+  // Takes any subset of { name, email, dateOfBirth, dateOfAnniversary } — a key left out is kept
+  // as-is on the backend, '' clears it. Used both by the Profile tab (name/email) and checkout
+  // (dateOfBirth/dateOfAnniversary, filled in once as an optional field, same as a name is).
+  const updateProfileInfo = async (fields) => {
     if (!storeId || !customerToken) return { success: false, error: 'Please log in' };
     try {
-      const result = await customerProfileAPI.updateMe(storeId, customerToken, { name, email });
+      const result = await customerProfileAPI.updateMe(storeId, customerToken, fields);
       if (result.success) {
         setStoreData(prev => ({
           ...prev,
-          profile: { ...prev.profile, name: result.data.name || '', email: result.data.email || '' },
+          profile: {
+            ...prev.profile,
+            name: result.data.name || '',
+            email: result.data.email || '',
+            dateOfBirth: result.data.dateOfBirth || '',
+            dateOfAnniversary: result.data.dateOfAnniversary || '',
+          },
         }));
         return { success: true };
       }

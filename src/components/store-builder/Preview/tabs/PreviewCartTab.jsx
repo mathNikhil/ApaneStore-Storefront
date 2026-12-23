@@ -10,7 +10,37 @@ import { setCheckoutOpen, trackEvent } from '../../../../utils/visitorTracker';
 // used to double as muted text color; that job moved entirely to fontBody.
 // Secondary is now purely a UI-state color (e.g. the free-delivery
 // progress bar's track, quantity-stepper borders).
-const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null, counterMode = false, onAddAddress = null }) => {
+// Date of birth / anniversary — optional, shown on both Dine In and Delivery when the tenant has
+// turned on "Personal Details" in Step 5. One shared block so the two checkout paths never drift.
+const PersonalDetailsFields = ({ config, dob, anniversary, onDobChange, onAnniversaryChange, brand }) => {
+  if (!config?.enabled) return null;
+  const fields = config.fields || {};
+  if (!fields.dateOfBirth && !fields.dateOfAnniversary) return null;
+  const lab = { color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' };
+  const inp = 'w-full border rounded-lg px-3 py-2 text-sm outline-none';
+  const bd = { borderColor: '#d1d5db', color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' };
+  return (
+    <div className="space-y-3 pt-3 mt-3 border-t border-[#e0e3e6]" data-testid="personal-details-fields">
+      <p className="text-xs font-semibold" style={lab}>
+        Personal Details <span style={{ color: '#888', fontWeight: 400 }}>(optional)</span>
+      </p>
+      {fields.dateOfBirth && (
+        <div>
+          <label className="block text-xs font-semibold mb-1" style={lab}>Date of Birth</label>
+          <input type="date" value={dob || ''} onChange={(e) => onDobChange(e.target.value)} className={inp} style={bd} data-testid="personal-dob" />
+        </div>
+      )}
+      {fields.dateOfAnniversary && (
+        <div>
+          <label className="block text-xs font-semibold mb-1" style={lab}>Date of Anniversary</label>
+          <input type="date" value={anniversary || ''} onChange={(e) => onAnniversaryChange(e.target.value)} className={inp} style={bd} data-testid="personal-anniversary" />
+        </div>
+      )}
+    </div>
+  );
+};
+
+const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, updateProfileInfo, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null, counterMode = false, onAddAddress = null }) => {
   const isService = storeType === 'service';
   // Service stores always default to 'delivery' — the toggle lets the customer
   // switch to in-store (dine_in). Product stores use enableDineIn from cart config.
@@ -42,6 +72,16 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   }, []);
   const [dineInName, setDineInName] = useState(prefill.name || '');
   const [dineInMobile, setDineInMobile] = useState(prefill.mobile || '');
+
+  // Personal Details (Step 5, off by default) — pre-fill from the profile if the customer already
+  // has these saved; whatever they type here gets written back to their profile when they check out.
+  const personalDetailsConfig = data?.address?.personalDetails;
+  const [dob, setDob] = useState(profile?.dateOfBirth || '');
+  const [anniversary, setAnniversary] = useState(profile?.dateOfAnniversary || '');
+  useEffect(() => {
+    setDob(profile?.dateOfBirth || '');
+    setAnniversary(profile?.dateOfAnniversary || '');
+  }, [profile?.dateOfBirth, profile?.dateOfAnniversary]);
 
   const { items, freeDelivery, freeDeliveryThreshold, deliveryCharge, showProgressBar, enableGST, gstRate, taxLabel, showGSTBreakdownCart, showGSTBreakdownCheckout, gstNumber, enableDineIn, dineInLabel } = cart;
   const [orderType, setOrderType] = useState(serviceDefaultOrderType || (cart?.enableDineIn ? 'dine_in' : 'delivery')); // 'dine_in' or 'delivery'
@@ -560,6 +600,18 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     setPlacingOrder(false);
 
     if (result.success) {
+      // Personal Details (Step 5, optional): save to the customer's profile, not to this one order.
+      // Fire-and-forget — the order already succeeded, so a hiccup here shouldn't block that screen.
+      if (personalDetailsConfig?.enabled && updateProfileInfo) {
+        const changedDob = dob && dob !== (profile?.dateOfBirth || '');
+        const changedAnniversary = anniversary && anniversary !== (profile?.dateOfAnniversary || '');
+        if (changedDob || changedAnniversary) {
+          updateProfileInfo({
+            ...(changedDob ? { dateOfBirth: dob } : {}),
+            ...(changedAnniversary ? { dateOfAnniversary: anniversary } : {}),
+          }).catch(() => {});
+        }
+      }
       if (rental && rental.onPlaced) { try { await rental.onPlaced(result.order && result.order.uuid); } catch (_) { /* shown in the rental box */ } }
       setOrderPlaced(true);
       setTimeout(() => {
@@ -1124,6 +1176,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                       }}
                     />
                   </div>
+                  <PersonalDetailsFields config={personalDetailsConfig} dob={dob} anniversary={anniversary} onDobChange={setDob} onAnniversaryChange={setAnniversary} brand={brand} />
                 </div>
               )}
             </div>
@@ -1216,6 +1269,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 + Add Delivery Address
               </button>
             )}
+            <PersonalDetailsFields config={personalDetailsConfig} dob={dob} anniversary={anniversary} onDobChange={setDob} onAnniversaryChange={setAnniversary} brand={brand} />
           </div>}
 
           {/* ── Coupon / Promo Section ── */}

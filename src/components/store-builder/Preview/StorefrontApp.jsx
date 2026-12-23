@@ -270,6 +270,7 @@ const StorefrontApp = ({
     allowAddressEditing: builderData.address.allowAddressEditing,
     allowAddressDeletion: builderData.address.allowAddressDeletion,
     addressFields: builderData.address.fields,
+    personalDetails: builderData.address.personalDetails,
     enableCancellation: builderData.order.enableCancellation,
     cancellationWindow: builderData.order.cancellationWindow,
     cancelOnlyConfirmed: builderData.order.cancelOnlyConfirmed,
@@ -492,6 +493,7 @@ const StorefrontApp = ({
               addToCart(prod, item.variationId, sizeId, { quantity: item.quantity || 1 });
             }}
             placeOrder={placeOrder}
+            updateProfileInfo={updateProfileInfo}
             onGoToProfile={() => setActiveTab('profile')}
             isAuthenticated={!!customer}
             onRequireAuth={() => setCheckoutNeedsAuth(true)}
