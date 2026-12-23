@@ -40,18 +40,6 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   const [deliveryZoneInfo, setDeliveryZoneInfo] = useState(null); // { allowed, storeAddressId, storeAddressName, deliveryZone, deliveryCost }
   const [pincodeChecked, setPincodeChecked] = useState(false);
 
-  // Dine-in/Delivery starts pre-selected (not a click) whenever the store has
-  // enableDineIn on, or is a service store — so a guest would otherwise see
-  // the Customer Name/Mobile fields open on page load, never having clicked
-  // anything. Catch that case too, once, right when the cart tab mounts.
-  const authGateFiredRef = useRef(false);
-  useEffect(() => {
-    if (!isAuthenticated && (isService || enableDineIn) && !authGateFiredRef.current) {
-      authGateFiredRef.current = true;
-      onRequireAuth?.();
-    }
-  }, [isAuthenticated, isService, enableDineIn]);
-
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
 
   // ── Coupon / Promo state ──────────────────────────────────────────────────
