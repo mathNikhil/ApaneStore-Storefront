@@ -1,8 +1,5 @@
-import CartAddressForm from './CartAddressForm';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { RentalInfoBox, RentalBill, payToday, money as rentMoney } from '../../../../rental/RentalCartSection';
-import { setCheckoutOpen, trackEvent } from '../../../../utils/visitorTracker';
 
 // ✅ New brand color system (see design discussion): brand.colors.font
 // replaced by fontHeader (used on heading tags h1-h4) and fontBody (used
@@ -10,45 +7,13 @@ import { setCheckoutOpen, trackEvent } from '../../../../utils/visitorTracker';
 // used to double as muted text color; that job moved entirely to fontBody.
 // Secondary is now purely a UI-state color (e.g. the free-delivery
 // progress bar's track, quantity-stepper borders).
-// Date of birth / anniversary — optional, shown on both Dine In and Delivery when the tenant has
-// turned on "Personal Details" in Step 5. One shared block so the two checkout paths never drift.
-const PersonalDetailsFields = ({ config, dob, anniversary, onDobChange, onAnniversaryChange, brand }) => {
-  if (!config?.enabled) return null;
-  const fields = config.fields || {};
-  if (!fields.dateOfBirth && !fields.dateOfAnniversary) return null;
-  const lab = { color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' };
-  const inp = 'w-full border rounded-lg px-3 py-2 text-sm outline-none';
-  const bd = { borderColor: '#d1d5db', color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' };
-  return (
-    <div className="space-y-3 pt-3 mt-3 border-t border-[#e0e3e6]" data-testid="personal-details-fields">
-      <p className="text-xs font-semibold" style={lab}>
-        Personal Details <span style={{ color: '#888', fontWeight: 400 }}>(optional)</span>
-      </p>
-      {fields.dateOfBirth && (
-        <div>
-          <label className="block text-xs font-semibold mb-1" style={lab}>Date of Birth</label>
-          <input type="date" value={dob || ''} onChange={(e) => onDobChange(e.target.value)} className={inp} style={bd} data-testid="personal-dob" />
-        </div>
-      )}
-      {fields.dateOfAnniversary && (
-        <div>
-          <label className="block text-xs font-semibold mb-1" style={lab}>Date of Anniversary</label>
-          <input type="date" value={anniversary || ''} onChange={(e) => onAnniversaryChange(e.target.value)} className={inp} style={bd} data-testid="personal-anniversary" />
-        </div>
-      )}
-    </div>
-  );
-};
-
-const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, updateProfileInfo, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '', rental = null, onSwitchStaff = null, counterMode = false, onAddAddress = null }) => {
+const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, updateItemStaff, removeFromCart, placeOrder, onGoToProfile, isAuthenticated, onRequireAuth, storeType = 'product', booking = {}, tabName = '' }) => {
   const isService = storeType === 'service';
   // Service stores always default to 'delivery' — the toggle lets the customer
   // switch to in-store (dine_in). Product stores use enableDineIn from cart config.
   const serviceDefaultOrderType = isService ? 'delivery' : undefined;
   const { cart, brand, payment, profile } = data;
   const [showCheckout, setShowCheckout] = useState(false);
-  // Visitor analytics: the checkout screen counts as its own page (only recorded if the visitor allowed tracking).
-  useEffect(() => { setCheckoutOpen(showCheckout); return () => setCheckoutOpen(false); }, [showCheckout]);
   const [selectedPayment, setSelectedPayment] = useState(payment?.defaultPayment || 'cod');
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
@@ -66,22 +31,8 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   const isScanOrder = cart.items?.some(item => item.isScanOrder);
   const [walkInName, setWalkInName] = useState('');
   const [walkInMobile, setWalkInMobile] = useState('');
-  // Counter "Repeat order": the customer's name and mobile come along once, so staff don't retype them.
-  const prefill = React.useMemo(() => {
-    try { const v = JSON.parse(sessionStorage.getItem('ae_counter_prefill') || 'null'); sessionStorage.removeItem('ae_counter_prefill'); return v || {}; } catch (e) { return {}; }
-  }, []);
-  const [dineInName, setDineInName] = useState(prefill.name || '');
-  const [dineInMobile, setDineInMobile] = useState(prefill.mobile || '');
-
-  // Personal Details (Step 5, off by default) — pre-fill from the profile if the customer already
-  // has these saved; whatever they type here gets written back to their profile when they check out.
-  const personalDetailsConfig = data?.address?.personalDetails;
-  const [dob, setDob] = useState(profile?.dateOfBirth || '');
-  const [anniversary, setAnniversary] = useState(profile?.dateOfAnniversary || '');
-  useEffect(() => {
-    setDob(profile?.dateOfBirth || '');
-    setAnniversary(profile?.dateOfAnniversary || '');
-  }, [profile?.dateOfBirth, profile?.dateOfAnniversary]);
+  const [dineInName, setDineInName] = useState('');
+  const [dineInMobile, setDineInMobile] = useState('');
 
   const { items, freeDelivery, freeDeliveryThreshold, deliveryCharge, showProgressBar, enableGST, gstRate, taxLabel, showGSTBreakdownCart, showGSTBreakdownCheckout, gstNumber, enableDineIn, dineInLabel } = cart;
   const [orderType, setOrderType] = useState(serviceDefaultOrderType || (cart?.enableDineIn ? 'dine_in' : 'delivery')); // 'dine_in' or 'delivery'
@@ -89,10 +40,19 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   const [deliveryZoneInfo, setDeliveryZoneInfo] = useState(null); // { allowed, storeAddressId, storeAddressName, deliveryZone, deliveryCost }
   const [pincodeChecked, setPincodeChecked] = useState(false);
 
+  // Dine-in/Delivery starts pre-selected (not a click) whenever the store has
+  // enableDineIn on, or is a service store — so a guest would otherwise see
+  // the Customer Name/Mobile fields open on page load, never having clicked
+  // anything. Catch that case too, once, right when the cart tab mounts.
+  const authGateFiredRef = useRef(false);
+  useEffect(() => {
+    if (!isAuthenticated && (isService || enableDineIn) && !authGateFiredRef.current) {
+      authGateFiredRef.current = true;
+      onRequireAuth?.();
+    }
+  }, [isAuthenticated, isService, enableDineIn]);
+
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  // Visitor analytics (service stores): the customer has chosen every time slot they need.
-  const allSlotsChosen = isService && items.length > 0 && items.every(i => (i.selectedSlots || []).length >= (Number(i.quantity) || 1));
-  useEffect(() => { if (allSlotsChosen) trackEvent('slot'); }, [allSlotsChosen]);
 
   // ── Coupon / Promo state ──────────────────────────────────────────────────
   const storeId = data?.profile?.storeId || data?.storeId;
@@ -108,16 +68,12 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
   const fetchAvailableCoupons = useCallback(async () => {
     if (!storeId || !items?.length) return;
-    // Coupons are listed to logged-in customers only; without a login there is nothing to ask for.
-    let sessionToken = '';
-    try { sessionToken = (JSON.parse(localStorage.getItem(`customer_session_${storeId}`) || 'null') || {}).token || ''; } catch (e) { /* ignore */ }
-    if (!sessionToken) { setAvailableCoupons([]); return; }
     try {
       const productIds = [...new Set(items.map(i => i.productId || i.product_id).filter(Boolean))];
       const categoryIds = [...new Set(items.map(i => i.categoryId || i.category_id).filter(Boolean))];
       const res = await fetch(
         `${API}/api/store/${storeId}/coupons/available?order_value=${subtotal}&product_ids=${productIds.join(',')}&category_ids=${categoryIds.join(',')}`,
-        { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` } }
+        { headers: { 'Content-Type': 'application/json' } }
       );
       if (res.ok) {
         const d = await res.json();
@@ -227,21 +183,15 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     ? (subtotal >= freeDeliveryThreshold ? 0 : (deliveryZoneInfo?.deliveryCost ?? deliveryCharge))
     : (deliveryZoneInfo?.deliveryCost ?? deliveryCharge));
   const total = Math.max(0, subtotal + gst + delivery - couponDiscount);
-  // With rentals in the cart the customer pays buy cost + refundable deposit today; rent comes at return.
-  const payNow = rental ? payToday(total, rental.totals) : total;
   const remainingForFree = freeDeliveryThreshold - subtotal;
 
   // Same address book the customer manages on the Profile tab (Step 5 config)
   const addresses = profile?.addresses || [];
-  // Counter (staff) orders use the address typed for THIS customer, never the hidden counter account's book.
-  const [counterAddr, setCounterAddr] = useState(null);
-  const [editCounterAddr, setEditCounterAddr] = useState(false);
-  const bookAddress =
+  const currentAddress =
     addresses.find(a => a.id === selectedAddressId) ||
     addresses.find(a => a.isDefault) ||
     addresses[0] ||
     null;
-  const currentAddress = counterMode ? counterAddr : bookAddress;
 
   // Payment methods enabled in Step 4
   const getPaymentMethods = () => {
@@ -255,15 +205,10 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   };
 
   const paymentMethods = getPaymentMethods();
-  // If the store switched a method off (e.g. COD), never leave a hidden one selected
-  const paymentIdsKey = paymentMethods.map(m => m.id).join(',');
-  useEffect(() => {
-    if (paymentMethods.length && !paymentMethods.some(m => m.id === selectedPayment)) setSelectedPayment(paymentMethods[0].id);
-  }, [paymentIdsKey]);
   const partialPaymentEnabled = payment?.partialPaymentEnabled && payment?.upiId;
   const partialPaymentPercent = payment?.partialPaymentPercent || 10;
-  const advanceAmount = partialPaymentEnabled ? parseFloat((payNow * partialPaymentPercent / 100).toFixed(2)) : 0;
-  const balanceAmount = partialPaymentEnabled ? parseFloat((payNow - advanceAmount).toFixed(2)) : 0;
+  const advanceAmount = partialPaymentEnabled ? parseFloat((total * partialPaymentPercent / 100).toFixed(2)) : 0;
+  const balanceAmount = partialPaymentEnabled ? parseFloat((total - advanceAmount).toFixed(2)) : 0;
   const deliveryZones = data?.cart?.deliveryZones || data?.deliveryZones || [];
   const dineInLocations = data?.cart?.dineInLocations || data?.dineInLocations || [];
   const storeLocations = data?.profile?.storeLocations || [];
@@ -353,88 +298,25 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     setCouponError('');
   };
 
-  // Messages show right above the button instead of a browser popup.
-  const [cartMsg, setCartMsg] = useState('');
-  const msgRef = React.useRef(null);
-  const say = (m) => { setCartMsg(String(m || '')); setTimeout(() => { try { msgRef.current && msgRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* ignore */ } }, 60); };
-  const msgBox = cartMsg ? (
-    <div ref={msgRef} data-testid="cart-msg" role="alert" className="rounded-lg border px-3 py-2 mt-4 mb-3 text-sm font-semibold" style={{ borderColor: '#ba1a1a', color: '#ba1a1a', background: '#fff5f5' }}>{cartMsg}</div>
-  ) : null;
-  const [showAddrForm, setShowAddrForm] = useState(false);
-  const maxAddr = (data && data.address && data.address.maxAddresses) || 3;
-  const saveAddr = async (a) => {
-    const r = await onAddAddress(a);
-    if (r && r.success !== false) { setShowAddrForm(false); setCartMsg(''); }
-    return r;
-  };
-  const [counterErr, setCounterErr] = useState('');
-  // Counter (staff) orders: the customer's name (required) and mobile (optional) are typed here,
-  // so the order can be found later by name. In-store needs no address; Delivery asks for the customer's address.
-  const counterAddress = counterMode
-    ? { ...(counterAddr || {}), recipientName: dineInName.trim(), recipientMobile: dineInMobile.trim() }
-    : currentAddress;
-
-  const counterBox = (counterMode && orderType !== 'dine_in') ? (
-          <div className="rounded-lg border p-4 mb-4 space-y-3" data-testid="counter-customer" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
-            <p className="text-xs font-semibold" style={{ color: brand.colors.fontHeader }}>Customer</p>
-            <input type="text" data-testid="counter-name" value={dineInName} onChange={e => { setDineInName(e.target.value); setCounterErr(''); }}
-              placeholder="Customer name (required)" className="w-full border rounded-lg px-3 py-2 text-sm outline-none"
-              style={{ borderColor: dineInName.trim() ? brand.colors.primary : '#d1d5db', color: brand.colors.fontBody }} />
-            <input type="tel" data-testid="counter-mobile" value={dineInMobile} onChange={e => setDineInMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-              placeholder="Mobile (optional)" className="w-full border rounded-lg px-3 py-2 text-sm outline-none"
-              style={{ borderColor: '#d1d5db', color: brand.colors.fontBody }} />
-            {counterErr && <p className="text-xs font-semibold" data-testid="counter-err" style={{ color: '#ba1a1a' }}>{counterErr}</p>}
-            {orderType !== 'dine_in' && (
-              <div className="pt-3 border-t border-[#e0e3e6]" data-testid="counter-delivery">
-                <p className="text-xs font-semibold mb-2" style={{ color: brand.colors.fontHeader }}>{isService ? 'Where should we go?' : 'Delivery address'}</p>
-                {counterAddr && !editCounterAddr ? (
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="text-sm" data-testid="counter-address-shown" style={{ color: brand.colors.fontBody }}>
-                      {counterAddr.addressLine1}{counterAddr.addressLine2 && `, ${counterAddr.addressLine2}`}<br />
-                      {counterAddr.city}{counterAddr.state ? `, ${counterAddr.state}` : ''}{counterAddr.pincode ? ` - ${counterAddr.pincode}` : ''}
-                      {counterAddr.landmark && <><br />Landmark: {counterAddr.landmark}</>}
-                    </p>
-                    <button type="button" data-testid="counter-address-change" onClick={() => setEditCounterAddr(true)} className="text-sm font-medium flex-shrink-0" style={{ color: brand.colors.primary }}>Change</button>
-                  </div>
-                ) : (
-                  <CartAddressForm oneOff brand={brand} address={data && data.address} profile={null} initial={counterAddr}
-                    onSave={async (a) => { setCounterAddr(a); setEditCounterAddr(false); setCartMsg(''); return { success: true }; }}
-                    onCancel={counterAddr ? () => setEditCounterAddr(false) : null} />
-                )}
-              </div>
-            )}
-          </div>
-  ) : null;
-
   const handleCheckout = () => {
-    setCartMsg('');
     if (items.length === 0) {
-      say('Your cart is empty');
+      alert('Your cart is empty');
       return;
     }
-    if (rental && rental.canProceed && !rental.canProceed()) return;
     if (!isAuthenticated) {
       onRequireAuth?.();
       return;
     }
     if (orderType === 'dine_in' && hasMultipleLocations && !selectedLocation) {
-      say(isService ? 'Please select a branch for your in-store visit' : 'Please select a location for dine-in');
+      alert(isService ? 'Please select a branch for your in-store visit' : 'Please select a location for dine-in');
       return;
     }
-    if (counterMode && orderType !== 'dine_in' && !dineInName.trim()) {
-      setCounterErr('Type the customer name first, so this order can be found later.');
-      return;
-    }
-    if (orderType !== 'dine_in' && !currentAddress && counterMode) {
-      say(isService ? 'Add the address where this customer wants the service, then continue.' : 'Add this customer\'s delivery address, then continue.');
-      return;
-    }
-    if (orderType !== 'dine_in' && !currentAddress && !counterMode) {
-      say('Add your delivery address above, then continue.'); setShowAddrForm(true);
+    if (orderType !== 'dine_in' && !currentAddress) {
+      alert('Please add a delivery address from the Profile tab before checking out');
       return;
     }
     if (orderType !== 'dine_in' && currentAddress?.pincode && deliveryZones.length > 0 && deliveryZoneInfo && !deliveryZoneInfo.allowed) {
-      say('Sorry, we don\'t deliver to your area. Please check our delivery zones.');
+      alert('Sorry, we don\'t deliver to your area. Please check our delivery zones.');
       return;
     }
     setShowCheckout(true);
@@ -489,29 +371,16 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   };
 
   const handlePlaceOrder = async () => {
-    if (placingOrder) return;
-    setCartMsg('');
-    if (counterMode && orderType !== 'dine_in' && !dineInName.trim()) {
-      setCounterErr('Type the customer name first, so this order can be found later.');
-      return;
-    }
-    setCounterErr('');
-    if (rental && rental.precheck) {
-      setPlacingOrder(true);
-      const problem = await rental.precheck();
-      setPlacingOrder(false);
-      if (problem) { say(problem); setShowCheckout(false); return; }
-    }
     if (orderType !== 'dine_in' && !currentAddress) {
-      say(counterMode ? 'Add this customer\'s delivery address first' : 'Please select a delivery address');
+      alert('Please select a delivery address');
       return;
     }
     if (paymentMethods.length > 0 && !selectedPayment) {
-      say('Please select a payment method');
+      alert('Please select a payment method');
       return;
     }
     if (selectedPayment === 'upi' && !upiIdConfirmed) {
-      say('Please enter your UPI ID and tap "Pay" first');
+      alert('Please enter your UPI ID and tap "Pay" first');
       return;
     }
 
@@ -522,19 +391,19 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       const orderId = 'ORD_' + Date.now();
       const cfOrderData = {
         customerId: null, // customer ID not available at this scope
-        customerName: counterAddress?.recipientName,
-        customerPhone: counterAddress?.recipientMobile,
+        customerName: currentAddress?.recipientName,
+        customerPhone: currentAddress?.recipientMobile,
         items: cart,
-        deliveryAddress: orderType === 'dine_in' ? {} : counterAddress,
+        deliveryAddress: orderType === 'dine_in' ? {} : currentAddress,
         subtotal: subtotal,
         deliveryCharge: orderType === 'dine_in' ? 0 : (deliveryZoneInfo?.deliveryCost ?? deliveryCharge),
         taxAmount: gst,
         totalAmount: total,
         orderType: orderType,
       };
-      const cfResult = await handleCashfreePayment(orderId, payNow, counterAddress?.recipientMobile, cfOrderData);
+      const cfResult = await handleCashfreePayment(orderId, total, currentAddress?.recipientMobile, cfOrderData);
       if (!cfResult.success) {
-        say(cfResult.error || 'Payment failed. Please try again.');
+        alert(cfResult.error || 'Payment failed. Please try again.');
         return;
       }
     }
@@ -557,21 +426,21 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
 
     // Validate walk-in customer name if this is a scan order
     if (isScanOrder && !walkInName.trim()) {
-      say('Please enter the customer name');
+      alert('Please enter the customer name');
       setPlacingOrder(false);
       return;
     }
 
     // Validate dine-in customer name
     if (orderType === 'dine_in' && !dineInName.trim()) {
-      say('Please enter the customer name for dine-in order');
+      alert('Please enter the customer name for dine-in order');
       setPlacingOrder(false);
       return;
     }
 
     const isPartialCOD = selectedPayment === 'cod' && partialPaymentEnabled && upiIdConfirmed;
     const result = await placeOrder({
-      address: orderType === 'dine_in' ? {} : counterAddress,
+      address: orderType === 'dine_in' ? {} : currentAddress,
       paymentMethodId: selectedPayment,
       paymentMethodLabel: isPartialCOD ? `COD + ${partialPaymentPercent}% Advance UPI` : methodLabel,
       partialPayment: isPartialCOD ? { advanceAmount, balanceAmount, percent: partialPaymentPercent, customerUpiId } : null,
@@ -600,19 +469,6 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
     setPlacingOrder(false);
 
     if (result.success) {
-      // Personal Details (Step 5, optional): save to the customer's profile, not to this one order.
-      // Fire-and-forget — the order already succeeded, so a hiccup here shouldn't block that screen.
-      if (personalDetailsConfig?.enabled && updateProfileInfo) {
-        const changedDob = dob && dob !== (profile?.dateOfBirth || '');
-        const changedAnniversary = anniversary && anniversary !== (profile?.dateOfAnniversary || '');
-        if (changedDob || changedAnniversary) {
-          updateProfileInfo({
-            ...(changedDob ? { dateOfBirth: dob } : {}),
-            ...(changedAnniversary ? { dateOfAnniversary: anniversary } : {}),
-          }).catch(() => {});
-        }
-      }
-      if (rental && rental.onPlaced) { try { await rental.onPlaced(result.order && result.order.uuid); } catch (_) { /* shown in the rental box */ } }
       setOrderPlaced(true);
       setTimeout(() => {
         setShowCheckout(false);
@@ -624,7 +480,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
       setCouponError(result.error || 'This offer is no longer valid. Please try again without it.');
       setShowCheckout(false); // return to cart so customer can see the error
     } else {
-      say(result.error || 'Failed to place your order. Please try again.');
+      alert(result.error || 'Failed to place your order. Please try again.');
     }
   };
 
@@ -636,11 +492,6 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         <p style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Your order has been placed successfully.</p>
       </div>
     );
-  }
-
-  if (showCheckout && items.length === 0 && !orderPlaced) {
-    setTimeout(() => setShowCheckout(false), 0);
-    return null;
   }
 
   if (showCheckout) {
@@ -694,13 +545,11 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 </div>
               )}
               <div className="flex justify-between font-bold mt-2 pt-2 border-t">
-                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Buy cost' : 'Total'}</span>
+                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Total</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
-              {rental && <RentalBill totals={rental.totals} buyTotal={total} primary={brand.colors.primary} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
             </div>
           </div>
-          {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}
         </div>
 
         {/* Walk-in Customer Details — only for QR scan orders */}
@@ -750,7 +599,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         )}
 
         {/* Delivery Address — hidden for dine_in / inshop service */}
-        {orderType !== 'dine_in' && !isScanOrder && !counterMode && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
+        {orderType !== 'dine_in' && !isScanOrder && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
           <h3 className="font-semibold text-sm mb-2" style={{ color: brand.colors.fontHeader, fontFamily: brand.fonts?.body || 'Inter' }}>Deliver To</h3>
           {currentAddress ? (
             <p className="text-sm" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
@@ -809,7 +658,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 <div className="w-full flex flex-col gap-2">
                   <label className="text-sm font-medium" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Enter your UPI ID</label>
                   <input type="text" value={customerUpiId} onChange={(e) => setCustomerUpiId(e.target.value)} placeholder="yourname@okhdfcbank" className="w-full px-3 py-2 rounded-lg border text-sm" />
-                  <button onClick={() => { if (!customerUpiId.trim()) { say('Please enter your UPI ID'); return; } setUpiIdConfirmed(true); }} className="w-full py-2.5 rounded-lg font-semibold text-sm" style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}>
+                  <button onClick={() => { if (!customerUpiId.trim()) { alert('Please enter your UPI ID'); return; } setUpiIdConfirmed(true); }} className="w-full py-2.5 rounded-lg font-semibold text-sm" style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}>
                     Pay ₹{advanceAmount.toFixed(2)} Advance
                   </button>
                 </div>
@@ -844,7 +693,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                   <button
                     onClick={() => {
                       if (!customerUpiId.trim()) {
-                        say('Please enter your UPI ID');
+                        alert('Please enter your UPI ID');
                         return;
                       }
                       setUpiIdConfirmed(true);
@@ -852,7 +701,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                     className="w-full py-2.5 rounded-lg font-semibold text-sm"
                     style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}
                   >
-                    Pay ₹{payNow.toFixed(2)}
+                    Pay ₹{total.toFixed(2)}
                   </button>
                 </div>
               ) : (
@@ -862,7 +711,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 // UPI spec and expected by several apps for a reliable
                 // payment request — was missing before.
                 const txnRef = `TXN${Date.now()}`;
-                const upiUri = `upi://pay?pa=${encodeURIComponent(payment.upiId.trim())}&pn=${encodeURIComponent(brand?.name || 'Store')}&am=${payNow.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Order Payment')}&tr=${txnRef}`;
+                const upiUri = `upi://pay?pa=${encodeURIComponent(payment.upiId.trim())}&pn=${encodeURIComponent(brand?.name || 'Store')}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Order Payment')}&tr=${txnRef}`;
 
                 return (
                   <>
@@ -886,7 +735,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                       className="w-full text-center py-2.5 rounded-lg font-semibold text-sm mt-1"
                       style={{ backgroundColor: brand.colors.button || '#25D366', color: brand.colors.buttonLabel || '#FFFFFF' }}
                     >
-                      Pay ₹{payNow.toFixed(2)} via UPI App
+                      Pay ₹{total.toFixed(2)} via UPI App
                     </a>
                     <p className="text-xs text-center max-w-[240px]" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
                       Once you've completed the payment, tap "Place Order" below.
@@ -909,9 +758,6 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
           )}
         </div>
 
-        {counterBox}
-
-        {msgBox}
         <button
           onClick={handlePlaceOrder}
           disabled={paymentMethods.length === 0 || placingOrder || (selectedPayment === 'upi' && !upiIdConfirmed) || (selectedPayment === 'cod' && partialPaymentEnabled && !upiIdConfirmed) || (isService && items.some(i => (i.selectedSlots || []).length < i.quantity))}
@@ -928,7 +774,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
   return (
     <div className="p-4 max-w-3xl mx-auto">
       <h2 className="text-xl font-bold mb-4" style={{ color: brand.colors.fontHeader, fontFamily: brand.fonts?.body || 'Inter' }}>
-        {tabName || (isService ? 'Services' : 'My Cart')} ({items.length + (rental ? rental.count : 0)} {items.length + (rental ? rental.count : 0) === 1 ? 'item' : 'items'})
+        {tabName || (isService ? 'Services' : 'My Cart')} ({items.length} {items.length === 1 ? 'item' : 'items'})
       </h2>
 
       {items.length > 0 && freeDelivery && showProgressBar && remainingForFree > 0 && (
@@ -949,7 +795,7 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         </div>
       )}
 
-      {items.length === 0 && rental ? rental.node : items.length === 0 ? (
+      {items.length === 0 ? (
         <div className="text-center py-12" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>
           <span className="material-symbols-outlined text-6xl block mb-4 opacity-30">shopping_cart</span>
           <p>Your cart is empty</p>
@@ -957,7 +803,6 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
         </div>
       ) : (
         <>
-          {rental && rental.node}
           <div className="space-y-3 mb-4">
             {items.map((item) => {
               const itemTotal = item.price * item.quantity;
@@ -1038,28 +883,6 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                     </button>
                   </div>
 
-                  {/* Service stores: switch to another staff member listed for this same service (a fresh line; time slots are picked again) */}
-                  {isService && onSwitchStaff && item.staffName && item.staffName !== 'All Staff' && (() => {
-                    const prod = (data.products || []).find(pp => String(pp.id) === String(item.productId));
-                    const vr = prod && (prod.variations || []).find(v => v.id === item.variationId);
-                    const others = vr ? (vr.sizes || []).filter(sz => sz.id !== item.sizeId && sz.size && isNaN(parseInt(sz.size)) && sz.size !== 'All Staff') : [];
-                    if (!others.length) return null;
-                    return (
-                      <div className="mt-3" data-testid="switch-staff">
-                        <p className="text-xs mb-1" style={{ color: brand.colors.fontBody }}>Want someone else for this service?</p>
-                        <div className="flex flex-wrap gap-2">
-                          {others.map(sz => (
-                            <button key={sz.id} type="button" data-testid="switch-staff-btn" onClick={() => onSwitchStaff(item, sz.id)}
-                              className="px-3 py-1 text-xs font-semibold rounded-full border-2 bg-transparent"
-                              style={{ borderColor: brand.colors.secondary || '#d1d5db', color: brand.colors.fontHeader }}>
-                              {sz.size} · ₹{parseFloat(sz.price) || 0}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
                   {/* Slot picker — service stores only */}
                   {isService && (
                     <ServiceSlotPicker
@@ -1088,7 +911,12 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
               </p>
               <div className="flex gap-3 mb-3">
                 <button
-                  onClick={() => { setOrderType('dine_in'); setSelectedLocation((hasMultipleLocations || isService) ? null : mainStore); }}
+                  onClick={() => {
+                    // Gate here, not at final Checkout — don't let a guest fill in
+                    // dine-in/delivery details only to get blocked at the end.
+                    if (!isAuthenticated) { onRequireAuth?.(); return; }
+                    setOrderType('dine_in'); setSelectedLocation((hasMultipleLocations || isService) ? null : mainStore);
+                  }}
                   className="flex-1 py-2 px-4 rounded-lg border-2 text-sm font-semibold transition-colors"
                   style={{
                     borderColor: orderType === 'dine_in' ? brand.colors.primary : brand.colors.secondary,
@@ -1100,7 +928,10 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                   🏪 {isService ? 'In-Store' : (dineInLabel || 'Dine In')}
                 </button>
                 <button
-                  onClick={() => { setOrderType('delivery'); setSelectedLocation(null); }}
+                  onClick={() => {
+                    if (!isAuthenticated) { onRequireAuth?.(); return; }
+                    setOrderType('delivery'); setSelectedLocation(null);
+                  }}
                   className="flex-1 py-2 px-4 rounded-lg border-2 text-sm font-semibold transition-colors"
                   style={{
                     borderColor: orderType === 'delivery' ? brand.colors.primary : brand.colors.secondary,
@@ -1176,15 +1007,13 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                       }}
                     />
                   </div>
-                  <PersonalDetailsFields config={personalDetailsConfig} dob={dob} anniversary={anniversary} onDobChange={setDob} onAnniversaryChange={setAnniversary} brand={brand} />
                 </div>
               )}
             </div>
           )}
 
           {/* Delivery Address - From the shared address book (Step 5 config) */}
-          {counterBox}
-          {orderType !== 'dine_in' && !counterMode && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
+          {orderType !== 'dine_in' && <div className="rounded-lg border p-4 mb-4" style={{ backgroundColor: brand.colors.background || '#FFFFFF' }}>
             <div className="flex items-center justify-between mb-2">
               <p className="text-sm font-semibold" style={{ color: brand.colors.fontHeader, fontFamily: brand.fonts?.body || 'Inter' }}>
                 Deliver to {currentAddress?.label || 'Address'}
@@ -1210,10 +1039,9 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 <br /><span className="text-xs">{currentAddress.recipientMobile}</span>
               </p>
             ) : (
-              onAddAddress
-                ? <div data-testid="cart-add-address"><p className="text-sm font-semibold mb-2" style={{ color: brand.colors.fontHeader }}>Where should we deliver?</p>
-                    <CartAddressForm brand={brand} address={data && data.address} profile={profile} onSave={saveAddr} /></div>
-                : <p className="text-sm text-[#ba1a1a]">No delivery address saved yet. Add one from the Profile tab.</p>
+              <p className="text-sm text-[#ba1a1a]">
+                No delivery address saved yet. Add one from the Profile tab.
+              </p>
             )}
 
             {showAddressSelector && (
@@ -1248,19 +1076,15 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
             )}
 
             {(!currentAddress || addresses.length === 0) ? null : (
-              showAddrForm && onAddAddress ? (
-                <div className="mt-3 pt-3 border-t border-[#e0e3e6]"><CartAddressForm brand={brand} address={data && data.address} profile={profile} onSave={saveAddr} onCancel={() => setShowAddrForm(false)} /></div>
-              ) : (
-                <button
-                  onClick={() => { if (onAddAddress && addresses.length < maxAddr) setShowAddrForm(true); else onGoToProfile(); }}
-                  className="w-full text-center py-2 mt-2 text-sm font-medium border-2 border-dashed rounded-lg"
-                  style={{ borderColor: brand.colors.secondary, color: brand.colors.primary }}
-                >
-                  + Add New Address
-                </button>
-              )
+              <button
+                onClick={onGoToProfile}
+                className="w-full text-center py-2 mt-2 text-sm font-medium border-2 border-dashed rounded-lg"
+                style={{ borderColor: brand.colors.secondary, color: brand.colors.primary }}
+              >
+                + Add New Address
+              </button>
             )}
-            {addresses.length === 0 && !onAddAddress && (
+            {addresses.length === 0 && (
               <button
                 onClick={onGoToProfile}
                 className="w-full text-center py-2 mt-2 text-sm font-medium border-2 border-dashed rounded-lg"
@@ -1269,7 +1093,6 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 + Add Delivery Address
               </button>
             )}
-            <PersonalDetailsFields config={personalDetailsConfig} dob={dob} anniversary={anniversary} onDobChange={setDob} onAnniversaryChange={setAnniversary} brand={brand} />
           </div>}
 
           {/* ── Coupon / Promo Section ── */}
@@ -1493,15 +1316,12 @@ const PreviewCartTab = ({ data, updateQuantity, updateSlots, updateItemPrice, up
                 </div>
               )}
               <div className="border-t pt-2 flex justify-between font-bold">
-                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>{rental ? 'Buy cost' : 'Total'}</span>
+                <span style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }}>Total</span>
                 <span style={{ color: brand.colors.primary }}>₹{total.toFixed(2)}</span>
               </div>
-              {rental && <RentalBill totals={rental.totals} buyTotal={total} primary={brand.colors.primary} testId="combined-bill" style={{ color: brand.colors.fontBody, fontFamily: brand.fonts?.body || 'Inter' }} />}
             </div>
           </div>
-          {rental && <RentalInfoBox totals={rental.totals} settings={rental.settings} />}
 
-          {msgBox}
           <button
             onClick={handleCheckout}
             className="w-full mt-4 py-3 rounded-lg font-bold text-white transition-opacity hover:opacity-90"
@@ -1651,10 +1471,7 @@ const ServiceSlotPicker = ({ item, booking, storeId, apiBase, primaryColor, font
       .then(res => {
         const list = res.success ? res.data : [];
         setStaffList(list);
-        if (list.length > 0) {
-          const pref = item.preferredStaff && list.find(x => x.name === item.preferredStaff);
-          setActiveStaffTab(pref ? pref.name : list[0].name);
-        }
+        if (list.length > 0) setActiveStaffTab(list[0].name);
       })
       .catch(() => setStaffList([]))
       .finally(() => setStaffLoading(false));
