@@ -19,6 +19,12 @@ const ALLOWED_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'H1', 'H2', 'H3', '
 // Dropped whole, contents included — their inner text is never meant to be read
 // as page copy (script/style source, or markup for an embedded document).
 const STRIP_WITH_CONTENTS = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT']);
+// This app's Tailwind base styles reset h1-h4 to look like plain text (no default
+// size/weight), so a bare <h3> renders invisibly — same size as the paragraph
+// around it. We stamp a fixed, hardcoded inline style onto heading tags we emit
+// so a heading always looks like one, regardless of the host page's CSS. This is
+// safe because the string is constant here, never derived from tenant input.
+const HEADING_STYLE = 'display:block;font-weight:700;font-size:1.15em;margin:0.6em 0 0.3em;';
 
 // Turns a tenant-entered description (plain text, or HTML containing only the tags
 // the admin's toolbar can produce) into HTML that is safe to render with
@@ -41,6 +47,8 @@ export function sanitizeRichText(input) {
         if (ALLOWED_TAGS.has(tag)) {
           if (tag === 'BR') {
             out.push('<br>');
+          } else if (tag === 'H1' || tag === 'H2' || tag === 'H3' || tag === 'H4') {
+            out.push(`<${tag.toLowerCase()} style="${HEADING_STYLE}">${innerHtml}</${tag.toLowerCase()}>`);
           } else {
             out.push(`<${tag.toLowerCase()}>${innerHtml}</${tag.toLowerCase()}>`);
           }
