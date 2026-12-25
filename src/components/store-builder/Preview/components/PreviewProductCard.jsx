@@ -1,14 +1,7 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import ThumbImg from './ThumbImg';
-import { isSlowNetwork } from '../../../../utils/network';
-import { useImageTicket } from '../../../../utils/imageQueue';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { setProductUrl, clearProductUrl } from '../../../../utils/productSlug';
-import ProductReviews, { ReviewsLink } from '../reviews/ProductReviews';
-import { useRental, rentalInfo } from '../../../../rental/RentalContext';
-import RentalPanel from '../../../../rental/RentalPanel';
-import { useStockInfo, buyNote } from '../../../../rental/stockInfo';
-import { startStaggeredSlide } from './ListingLayouts';
+import { sanitizeRichText } from '../../../../utils/richText';
 
 const PreviewProductCard = ({
   product,
@@ -16,8 +9,6 @@ const PreviewProductCard = ({
   brandColors,
   zoomEnabled = true,
   autoSlide = false,
-  priority = false,
-  cardIndex,
   brandFonts = { heading: 'Inter', body: 'Inter' },
   addToCartLabel = 'Add to Cart',
   autoOpen = false,
@@ -25,51 +16,18 @@ const PreviewProductCard = ({
   applicableCoupons = [],
   dineInLabel = 'Dine In',
   booking = {},
+  isService = false,
 }) => {
   const [selectedVariation, setSelectedVariation] = useState(product.variations?.[0] || null);
   const [selectedSize, setSelectedSize] = useState(product.variations?.[0]?.sizes?.[0] || null);
   const [quantity, setQuantity] = useState(1);
-  // Renting needs the same choice as buying: which variant and which size.
-  const variantLabel = [selectedVariation && selectedVariation.name, selectedSize && (selectedSize.label || `${selectedSize.size || ''}${selectedSize.unit ? ' ' + selectedSize.unit : ''}`)].filter(Boolean).join(', ');
-
-  // Rental: only active inside a live rental store, for products set to Rent or Rent and sell.
-  const rentalCtx = useRental();
-  const rent = rentalInfo(product, rentalCtx);
-  const [modalMode, setModalMode] = useState('buy');
-  const rentPanelRef = React.useRef(null);
-  const [rentStatus, setRentStatus] = useState({ canSend: false, busy: false, done: false, loggedIn: false });
-  const rentMode = modalMode === 'rent' && rent.canRent;
-  // Buy | Rent: tapping either opens the product view on that side. A rent-only product just has Rent.
-  const openQuick = () => setQuickViewOpen(true);
-  const openRent = () => { setModalMode('rent'); setQuickViewOpen(true); };
-  const openRentFromModal = () => setModalMode('rent');
-
-  const pri = brandColors?.primary || '#006d2f';
-  const rentButton = rent.canRent && (rent.rentOnly ? (
-    <button type="button" data-testid="rent-only-btn" onClick={(e) => { e.stopPropagation(); openRent(); }}
-      className="w-full mt-2 py-2 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
-      style={{ background: brandColors?.button || pri, color: brandColors?.buttonLabel || '#fff' }}>
-      Rent
-    </button>
-  ) : (
-    <div className="flex mt-2 rounded-lg overflow-hidden border-2" data-testid="buy-rent-split" style={{ borderColor: pri }}>
-      <button type="button" data-testid="split-buy" onClick={(e) => { e.stopPropagation(); openQuick(); }}
-        className="flex-1 py-2 font-semibold text-sm transition-opacity hover:opacity-90"
-        style={{ background: brandColors?.button || pri, color: brandColors?.buttonLabel || '#fff' }}>Buy</button>
-      <button type="button" data-testid="split-rent" onClick={(e) => { e.stopPropagation(); openRent(); }}
-        className="flex-1 py-2 font-semibold text-sm transition-opacity hover:opacity-90"
-        style={{ background: '#fff', color: pri }}>Rent</button>
-    </div>
-  ));
 
   // Stock helpers
   const getSizeStock = (sizeId) => {
     if (!sizeId || Object.keys(stockMap).length === 0) return null; // null = no inventory data
     return stockMap[String(sizeId)] ?? null;
   };
-  const stockInfo = useStockInfo();
   const isSizeOutOfStock = (sizeId) => {
-    if (rent.rentOnly || rentMode) return false; // rent stock is a separate pool, counted from rental units
     const stock = getSizeStock(sizeId);
     return stock !== null && stock <= 0;
   };
@@ -82,56 +40,7 @@ const PreviewProductCard = ({
   ).filter(Boolean);
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  // Gallery photos are mounted one at a time: the visible one first, the next
-  // one only after the visible one has finished loading. Mounting all of them
-  // (hidden at opacity 0) made every card download its whole gallery up front.
-  const [slowNet] = useState(isSlowNetwork);
-  const [reached, setReached] = useState(() => new Set([0]));
-  // Width of the photo slot, measured before first paint, decides whether the
-  // small copy is enough (grid cards) or the full one is needed (big single-column cards).
-  const slotRef = useRef(null);
-  const [slotW, setSlotW] = useState(null);
-  useLayoutEffect(() => {
-    const w = slotRef.current ? slotRef.current.clientWidth : 0;
-    setSlotW(w || 0);
-  }, []);
-  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  const wantThumb = slotW > 0 && slotW * dpr <= 520;
-  const [loaded, setLoaded] = useState(() => new Set());
-  const loadedRef = useRef(loaded);
-  loadedRef.current = loaded;
-  const markLoaded = (idx) => setLoaded(prev => (prev.has(idx) ? prev : new Set(prev).add(idx)));
-  // Photos load in on-screen order through a small queue (utils/imageQueue.js).
-  // A card asks for its turn once it is near the screen.
-  const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    if (inView) return undefined;
-    const el = slotRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some(e => e.isIntersecting)) { setInView(true); io.disconnect(); }
-    }, { rootMargin: '300px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [inView]);
-  const rank = typeof cardIndex === 'number' ? cardIndex : 500;
-  const first = useImageTicket(rank, inView && images.length > 0);
-  const second = useImageTicket(1000 + rank, inView && !slowNet && images.length > 1 && loaded.size > 0);
-  // Hand each turn back as soon as that photo has arrived (or failed).
-  useEffect(() => { if (loaded.size > 0) first.release(); }, [loaded]);
-  useEffect(() => { if (loaded.size > 1) second.release(); }, [loaded]);
-  useEffect(() => {
-    setReached(prev => {
-      const want = [activeImageIndex];
-      if (images.length > 1 && !slowNet && second.granted && loaded.has(activeImageIndex)) want.push((activeImageIndex + 1) % images.length);
-      if (want.every(i => prev.has(i))) return prev;
-      const n = new Set(prev);
-      want.forEach(i => n.add(i));
-      return n;
-    });
-  }, [activeImageIndex, loaded, images.length, second.granted]);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
-  useEffect(() => { if (!quickViewOpen) setModalMode('buy'); }, [quickViewOpen]);
   const cardRef = useRef(null);
   const [highlight, setHighlight] = useState(false);
   const [couponModalOpen, setCouponModalOpen] = useState(false);
@@ -201,19 +110,17 @@ const PreviewProductCard = ({
   }, [quickViewOpen]);
 
   useEffect(() => {
-    if (images.length <= 1 || !autoSlide || slowNet) return;
-    return startStaggeredSlide(() => {
-      setActiveImageIndex(prev => {
-        const next = (prev + 1) % images.length;
-        return loadedRef.current.has(next) ? next : prev;
-      });
-    });
+    if (images.length <= 1 || !autoSlide) return;
+    const interval = setInterval(() => {
+      setActiveImageIndex(prev => (prev + 1) % images.length);
+    }, 2800);
+    return () => clearInterval(interval);
   }, [images.length, autoSlide]);
 
   const goToImage = (idx) => setActiveImageIndex((idx + images.length) % images.length);
 
   const handleCardImageClick = () => {
-    if (zoomEnabled) openQuick();
+    if (zoomEnabled) setQuickViewOpen(true);
   };
 
   const handleAddToCart = () => {
@@ -293,9 +200,9 @@ const PreviewProductCard = ({
             style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
             {images.length > 0 ? (
               <>
-                {images.map((img, idx) => reached.has(idx) && (
+                {images.map((img, idx) => (
                   <img key={img.id || idx} src={typeof img === 'string' ? img : img?.url} alt={product.name}
-                    loading="lazy" decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
+                    loading="lazy"
                     className="absolute inset-0 w-full h-full object-contain transition-opacity duration-500"
                     style={{ opacity: idx === activeImageIndex ? 1 : 0 }} />
                 ))}
@@ -327,13 +234,10 @@ const PreviewProductCard = ({
           <div className="flex flex-col justify-between p-4 sm:w-1/2 sm:border-l" style={{ borderColor: `${brandColors.secondary}40` || '#e5e7eb' }}>
             <div>
               <h3 className="font-semibold text-base" style={{ color: fontColor, fontFamily: headingFont }}>{product.name}</h3>
-              {product.description && <p className="text-xs mt-1" style={{ color: fontBodyColor, fontFamily: bodyFont }}>{product.description}</p>}
-              <>
+              {product.description && <p className="text-xs mt-1" style={{ color: fontBodyColor, fontFamily: bodyFont }} dangerouslySetInnerHTML={{ __html: sanitizeRichText(product.description) }} />}
               <div className="mt-3 flex items-center gap-2">
-                {(rent.rentOnly || rentMode)
-                  ? <span className="text-xl font-bold" style={{ color: primaryColor }}>{rent.fromLabel}</span>
-                  : <span className="text-xl font-bold" style={{ color: primaryColor }}>₹{selectedPrice.toFixed(2)}</span>}
-                {discount > 0 && !rent.rentOnly && !rentMode && (
+                <span className="text-xl font-bold" style={{ color: primaryColor }}>₹{selectedPrice.toFixed(2)}</span>
+                {discount > 0 && (
                   <>
                     <span className="text-sm line-through opacity-60" style={{ color: fontBodyColor }}>₹{selectedOriginalPrice.toFixed(2)}</span>
                     <span className="text-xs font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}>{Math.round(discount)}% OFF</span>
@@ -363,7 +267,7 @@ const PreviewProductCard = ({
               )}
               {selectedVariation?.sizes?.length > 0 && (
                 <div className="mt-3">
-                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: fontBodyColor, fontFamily: bodyFont }}>Size</p>
+                  <p className="text-xs font-medium uppercase tracking-wider mb-1" style={{ color: fontBodyColor, fontFamily: bodyFont }}>{isService ? 'Staff' : 'Size'}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedVariation.sizes.map((s) => {
                       const sOOS = isSizeOutOfStock(s.id);
@@ -376,44 +280,16 @@ const PreviewProductCard = ({
                       );
                     })}
                   </div>
-                  {!rentMode && !rent.rentOnly && selectedSize && (() => { const n = buyNote(stockInfo, product.id, getSizeStock(selectedSize.id)); return n ? <p className="text-xs mt-1.5 font-semibold" data-testid="buy-low-note" style={{ color: '#b45309' }}>{n}</p> : null; })()}
                 </div>
               )}
-              {rent.canRent && !rent.rentOnly && !rentMode && rent.fromLabel && <p className="text-xs mt-3" data-testid="modal-rent-hint" style={{ color: fontBodyColor }}>Rent: {rent.fromLabel}</p>}
-              {rentMode && <div className="mt-3"><RentalPanel ref={rentPanelRef} product={product} ctx={rentalCtx} variantLabel={variantLabel} variantKey={selectedVariation && selectedSize ? `${selectedVariation.id}:${selectedSize.id}` : ''} primaryColor={primaryColor} fontColor={fontColor} bodyColor={fontBodyColor} onStatus={setRentStatus} /></div>}
-              </>
             </div>
-            {!rent.canRent && <button onClick={handleAddToCartFromModal} disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
+            <button onClick={handleAddToCartFromModal} disabled={!selectedVariation || !selectedSize || isSizeOutOfStock(selectedSize?.id)}
               className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
               style={{ backgroundColor: isSizeOutOfStock(selectedSize?.id) ? '#e5e7eb' : buttonColor, color: isSizeOutOfStock(selectedSize?.id) ? '#9ca3af' : buttonLabelColor }}>
               {isSizeOutOfStock(selectedSize?.id) ? 'Out of Stock' : addToCartLabel}
-            </button>}
-            {rent.canRent && (() => {
-              const rentAction = () => { const r = rentPanelRef.current && rentPanelRef.current.submit(); if (r === 'added') { setQuickViewOpen(false); rentalCtx.goToCart && rentalCtx.goToCart(); } };
-              const rentDisabled = rentMode && !rentStatus.canSend;
-              const rentLabel = rentMode ? 'Add rental to cart' : 'Rent';
-              if (rentMode && rentStatus.done) return <button type="button" data-testid="rent-done-btn" onClick={() => setQuickViewOpen(false)} className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm" style={{ backgroundColor: buttonColor, color: buttonLabelColor }}>Done</button>;
-              if (rent.rentOnly) return (
-                <button type="button" data-testid="modal-rent-only" onClick={rentAction} disabled={rentDisabled}
-                  className="w-full mt-4 py-2.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
-                  style={{ backgroundColor: buttonColor, color: buttonLabelColor }}>{rentLabel}</button>);
-              const buyOOS = isSizeOutOfStock(selectedSize?.id);
-              return (
-                <div className="flex mt-4 rounded-lg overflow-hidden border-2" data-testid="modal-buy-rent-split" style={{ borderColor: primaryColor }}>
-                  <button type="button" data-testid="modal-buy" onClick={rentMode ? () => setModalMode('buy') : handleAddToCartFromModal}
-                    disabled={!rentMode && (!selectedVariation || !selectedSize || buyOOS)}
-                    className="flex-1 py-2.5 font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
-                    style={rentMode ? { backgroundColor: '#fff', color: primaryColor } : { backgroundColor: buyOOS ? '#e5e7eb' : buttonColor, color: buyOOS ? '#9ca3af' : buttonLabelColor }}>
-                    {!rentMode && buyOOS ? 'Out of Stock' : 'Buy'}
-                  </button>
-                  <button type="button" data-testid="modal-rent" onClick={rentMode ? rentAction : openRentFromModal} disabled={rentDisabled}
-                    className="flex-1 py-2.5 font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
-                    style={rentMode ? { backgroundColor: buttonColor, color: buttonLabelColor } : { backgroundColor: '#fff', color: primaryColor }}>{rentLabel}</button>
-                </div>);
-            })()}
+            </button>
           </div>
         </div>
-        <ProductReviews productId={product.id} />
       </div>
     </div>
   );
@@ -538,14 +414,13 @@ const PreviewProductCard = ({
     return (
       <div ref={cardRef} className="rounded-lg border overflow-hidden flex flex-col" style={{ backgroundColor: brandColors.background || '#FFFFFF', scrollMarginTop: 80, transition: 'box-shadow .3s', boxShadow: highlight ? `0 0 0 3px ${brandColors.primary || '#25D366'}` : undefined }}>
         {couponModal}
-        {quickViewModal}
-                {/* Image */}
-        <div ref={slotRef} className="aspect-square relative overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
+        {/* Image */}
+        <div className="aspect-square relative overflow-hidden" style={{ backgroundColor: brandColors.background || '#FFFFFF' }}>
           {images.length > 0 ? (
             <>
-              {images.map((img, idx) => slotW !== null && first.granted && reached.has(idx) && (
-                <ThumbImg key={img.id || idx} src={typeof img === 'string' ? img : img?.url} thumb={wantThumb} alt={product.name}
-                  loading={priority && idx === 0 ? "eager" : "lazy"} fetchPriority={priority && idx === 0 ? "high" : undefined} decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
+              {images.map((img, idx) => (
+                <img key={img.id || idx} src={typeof img === 'string' ? img : img?.url} alt={product.name}
+                  loading="lazy"
                   className="absolute inset-0 w-full h-full object-contain transition-opacity duration-700"
                   style={{ opacity: idx === activeImageIndex ? 1 : 0 }} />
               ))}
@@ -593,9 +468,8 @@ const PreviewProductCard = ({
           <div>
             <h4 className="font-semibold text-sm" style={{ color: fontColor, fontFamily: headingFont }}>{product.name}</h4>
             {product.description && (
-              <p className="text-xs mt-0.5 line-clamp-2" style={{ color: fontBodyColor, fontFamily: bodyFont }}>{product.description}</p>
+              <p className="text-xs mt-0.5 line-clamp-2" style={{ color: fontBodyColor, fontFamily: bodyFont }} dangerouslySetInnerHTML={{ __html: sanitizeRichText(product.description) }} />
             )}
-            <div className="mt-1"><ReviewsLink productId={product.id} onOpen={() => setQuickViewOpen(true)} /></div>
           </div>
 
           {/* Variation selector */}
@@ -632,7 +506,6 @@ const PreviewProductCard = ({
               })}
             </div>
           )}
-          {!rentMode && !rent.rentOnly && selectedSize && (() => { const n = buyNote(stockInfo, product.id, getSizeStock(selectedSize.id)); return n ? <p className="text-xs font-semibold" data-testid="buy-low-note-card" style={{ color: '#b45309' }}>{n}</p> : null; })()}
 
           {/* Coupon banner */}
           {bestCouponLabel && (
@@ -665,24 +538,21 @@ const PreviewProductCard = ({
                 style={{ borderColor: primaryColor, color: primaryColor }}>+</button>
             </div>
             <div className="text-right">
-              {rent.rentOnly
-                ? <span className="text-base font-bold" style={{ color: primaryColor }}>{rent.fromLabel}</span>
-                : <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(0)}</span>}
-              {discount > 0 && !rent.rentOnly && (
+              <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(0)}</span>
+              {discount > 0 && (
                 <span className="text-xs line-through ml-1 opacity-60" style={{ color: fontBodyColor }}>₹{cardOriginalPrice.toFixed(0)}</span>
               )}
             </div>
           </div>
 
           {/* Add to Cart button */}
-          {!rent.canRent && <button onClick={isSizeOutOfStock(selectedSize?.id) ? undefined : handleAddToCart}
+          <button onClick={isSizeOutOfStock(selectedSize?.id) ? undefined : handleAddToCart}
             disabled={isSizeOutOfStock(selectedSize?.id)}
             className="w-full py-2 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 flex items-center justify-center gap-1 disabled:opacity-60"
             style={{ backgroundColor: isSizeOutOfStock(selectedSize?.id) ? '#e5e7eb' : buttonColor, color: isSizeOutOfStock(selectedSize?.id) ? '#9ca3af' : buttonLabelColor, cursor: isSizeOutOfStock(selectedSize?.id) ? 'not-allowed' : 'pointer' }}>
             {!isSizeOutOfStock(selectedSize?.id) && <span className="material-symbols-outlined text-base">shopping_cart</span>}
             {isSizeOutOfStock(selectedSize?.id) ? 'Out of Stock' : `${addToCartLabel} (${quantity})`}
-          </button>}
-          {rentButton}
+          </button>
         </div>
       </div>
     );
@@ -693,19 +563,18 @@ const PreviewProductCard = ({
     <div ref={cardRef} className="rounded-lg border overflow-hidden hover:shadow-md transition-shadow flex flex-col relative" style={{ backgroundColor: brandColors.background || '#FFFFFF', scrollMarginTop: 80, transition: 'box-shadow .3s', boxShadow: highlight ? `0 0 0 3px ${brandColors.primary || '#25D366'}` : undefined }}>
 
       <div
-        ref={slotRef}
         className={`aspect-square relative overflow-hidden ${images.length > 0 ? 'cursor-zoom-in' : ''}`}
         style={{ backgroundColor: brandColors.background || '#FFFFFF' }}
         onClick={handleCardImageClick}
       >
-        {isProductOutOfStock && !rent.canRent && (
+        {isProductOutOfStock && (
           <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full text-xs font-bold text-white" style={{ backgroundColor: '#dc2626' }}>Out of Stock</div>
         )}
         {images.length > 0 ? (
           <>
-            {images.map((img, idx) => slotW !== null && first.granted && reached.has(idx) && (
-              <ThumbImg key={img.id || idx} src={typeof img === 'string' ? img : img?.url} thumb={wantThumb} alt={product.name}
-                loading={priority && idx === 0 ? "eager" : "lazy"} fetchPriority={priority && idx === 0 ? "high" : undefined} decoding="async" onLoad={() => markLoaded(idx)} onError={() => markLoaded(idx)}
+            {images.map((img, idx) => (
+              <img key={img.id || idx} src={typeof img === 'string' ? img : img?.url} alt={product.name}
+                loading="lazy"
                 className="absolute inset-0 w-full h-full object-contain transition-opacity duration-700"
                 style={{ opacity: idx === activeImageIndex ? 1 : 0 }} />
             ))}
@@ -730,14 +599,12 @@ const PreviewProductCard = ({
 
       {quickViewModal}
       {couponModal}
-      
+
       <div className="p-3 flex-1 flex flex-col">
         <h4 className="font-semibold text-sm line-clamp-2" style={{ color: fontColor, fontFamily: headingFont }}>{product.name}</h4>
         <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-          {rent.rentOnly
-            ? <span className="text-base font-bold" style={{ color: primaryColor }}>{rent.fromLabel}</span>
-            : <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(2)}</span>}
-          {discount > 0 && !rent.rentOnly && (
+          <span className="text-base font-bold" style={{ color: primaryColor }}>₹{cardPrice.toFixed(2)}</span>
+          {discount > 0 && (
             <>
               <span className="text-xs line-through opacity-60" style={{ color: fontBodyColor }}>₹{cardOriginalPrice.toFixed(2)}</span>
               <span className="text-[10px] font-bold px-1 py-0.5 rounded whitespace-nowrap" style={{ backgroundColor: `${primaryColor}20`, color: primaryColor }}>{Math.round(discount)}% OFF</span>
@@ -762,13 +629,12 @@ const PreviewProductCard = ({
             )}
           </button>
         )}
-        {!rent.canRent && <button onClick={isProductOutOfStock ? undefined : handleAddToCart}
+        <button onClick={isProductOutOfStock ? undefined : handleAddToCart}
           disabled={isProductOutOfStock}
           className="w-full mt-auto pt-2 py-1.5 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-50"
           style={{ backgroundColor: isProductOutOfStock ? '#e5e7eb' : buttonColor, color: isProductOutOfStock ? '#9ca3af' : buttonLabelColor, marginTop: '0.5rem', cursor: isProductOutOfStock ? 'not-allowed' : 'pointer' }}>
           {isProductOutOfStock ? 'Out of Stock' : hasMultipleOptions ? `${product.variations?.length > 1 ? product.variations.length : product.variations?.[0]?.sizes?.length || ''} Options Available` : addToCartLabel}
-        </button>}
-        {rentButton}
+        </button>
       </div>
     </div>
   );

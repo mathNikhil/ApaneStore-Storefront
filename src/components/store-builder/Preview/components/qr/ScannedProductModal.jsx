@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { sanitizeRichText } from '../../../../../utils/richText';
 
 const ScannedProductModal = ({ product, primaryColor, onAddToCart, onScanAgain, addToCartLabel = 'Add to Cart' }) => {
   const [quantity, setQuantity] = useState(1);
@@ -40,9 +41,7 @@ const ScannedProductModal = ({ product, primaryColor, onAddToCart, onScanAgain, 
         )}
 
         {product.description && (
-          <div style={{ fontSize: 13, color: '#888', marginBottom: 8, lineHeight: 1.5 }}>
-            {product.description}
-          </div>
+          <div style={{ fontSize: 13, color: '#888', marginBottom: 8, lineHeight: 1.5 }} dangerouslySetInnerHTML={{ __html: sanitizeRichText(product.description) }} />
         )}
 
         <div style={{ fontWeight: 800, fontSize: 24, color: primaryColor || '#1a56db' }}>
