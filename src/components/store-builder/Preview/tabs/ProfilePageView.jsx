@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { pageBySlug, pageHasContent, aboutText, faqItems, pageSections } from '../../../../utils/profilePages';
+import { sanitizeRichText } from '../../../../utils/richText';
 
 // One store profile page (About, Contact, Returns, ...). Read-only.
 // One paragraph with at most one picture. The picture is shown in full (never cropped).
@@ -18,7 +19,7 @@ function SectionBlock({ s, alt, body }) {
   return (
     <div className="flow-root mb-4 last:mb-0">
       {img}
-      {s.t ? <p className="text-sm leading-relaxed whitespace-pre-line" style={body}>{s.t}</p> : null}
+      {s.t ? <p className="text-sm leading-relaxed whitespace-pre-line" style={body} dangerouslySetInnerHTML={{ __html: sanitizeRichText(s.t) }} /> : null}
     </div>
   );
 }
